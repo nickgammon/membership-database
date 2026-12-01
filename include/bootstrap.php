@@ -108,6 +108,7 @@ define('GROUP_TABLE',        $_prefix . 'group');
 define('MEMBER_GROUP_TABLE', $_prefix . 'member_group');
 define('SESSION_TABLE',      $_prefix . 'session');
 define('AUDIT_TABLE',        $_prefix . 'audit');
+define('LABEL_TABLE',        $_prefix . 'label');
 
 unset($_prefix);
 

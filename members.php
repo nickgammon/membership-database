@@ -3,6 +3,7 @@
  * The member list: search, filter and page through the register.
  */
 require_once __DIR__ . '/include/bootstrap.php';
+require_once __DIR__ . '/include/MemberQuery.php';
 
 Auth::requireLogin();
 
@@ -13,46 +14,19 @@ $sort     = getStr('sort', 'name');
 $page     = max(1, reqInt('page') ?? 1);
 $pageSize = max(10, (int) config('page_size', 50));
 
-if (!in_array($status, ['current', 'left', 'all'], true)) {
-    $status = 'current';
-}
-if (!in_array($sort, ['name', 'joined', 'left'], true)) {
-    $sort = 'name';
-}
+$status = MemberQuery::status($status);
+$sort   = MemberQuery::sort($sort);
 
 $allGroups = Database::fetchAll(
     'SELECT * FROM `' . GROUP_TABLE . '` ORDER BY `Sort_Order`, `Name`'
 );
 
 // ---------------------------------------------------------------------------
-// Build the WHERE clause.  Every search word must match somewhere about the
-// member — their name, their organisation, or any one of their contact
-// details — so "smith kew" finds the Smith who lives in Kew.
+// Who to show.  MemberQuery owns the meaning of the filters so that the label
+// printer selects exactly the same people (include/MemberQuery.php).
 // ---------------------------------------------------------------------------
-$where  = ['1'];
-$params = [];
-
-if ($status === 'current') {
-    $where[] = 'm.`Date_Left` IS NULL';
-} elseif ($status === 'left') {
-    $where[] = 'm.`Date_Left` IS NOT NULL';
-}
-
-if ($groupId !== null) {
-    $where[] = 'EXISTS (SELECT 1 FROM `' . MEMBER_GROUP_TABLE . '` mg
-                         WHERE mg.`Member_ID` = m.`Member_ID` AND mg.`Group_ID` = ?)';
-    $params[] = $groupId;
-}
-
-foreach (preg_split('/\s+/', $query, -1, PREG_SPLIT_NO_EMPTY) as $word) {
-    $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $word) . '%';
-    $where[] = '(m.`Given_Name` LIKE ? OR m.`Family_Name` LIKE ? OR m.`Organisation` LIKE ?
-                 OR EXISTS (SELECT 1 FROM `' . CONTACT_TABLE . '` c
-                             WHERE c.`Member_ID` = m.`Member_ID` AND c.`Contact` LIKE ?))';
-    array_push($params, $like, $like, $like, $like);
-}
-
-$whereSql = implode("\n       AND ", $where);
+$params   = [];
+$whereSql = MemberQuery::where($query, $groupId, $status, $params);
 
 $total = (int) Database::fetchColumn(
     'SELECT COUNT(*) FROM `' . MEMBER_TABLE . '` m WHERE ' . $whereSql, $params
@@ -237,6 +211,11 @@ Page::top('Members', '', 'wide');
 
 <?php endif; ?>
 
-<p class="actions"><a class="button" href="member.php?new=1">Add a member</a></p>
+<p class="actions">
+  <a class="button" href="member.php?new=1">Add a member</a>
+  <a class="button" href="<?= he('labels.php?' . http_build_query(array_filter([
+        'q' => $query, 'group' => $groupId, 'status' => $status,
+    ], fn($v) => $v !== null && $v !== ''))) ?>">Print labels for this selection</a>
+</p>
 <?php
 Page::bottom();

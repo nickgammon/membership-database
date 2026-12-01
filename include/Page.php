@@ -53,6 +53,7 @@ class Page
             echo '    <nav>', "\n";
             self::navLink('members.php', 'Members');
             self::navLink('member.php?new=1', 'Add member');
+            self::navLink('labels.php', 'Labels');
             self::navLink('account.php', 'My account');
             echo '      <form method="post" action="logout.php" class="inline-form">',
                  csrfField(),

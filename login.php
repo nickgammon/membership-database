@@ -16,7 +16,8 @@ $error    = null;
 // it to a page name and query string and then insist it is one of our own
 // pages.  A white list rather than a pattern, so that neither somebody else's
 // site nor a page that does not exist can be reached from here.
-const NEXT_PAGES = ['members.php', 'member.php', 'account.php'];
+const NEXT_PAGES = ['members.php', 'member.php', 'account.php',
+                    'labels.php', 'label_setup.php'];
 
 $next = getStr('next') !== '' ? getStr('next') : postStr('next');
 $tail = str_contains($next, '?') ? substr($next, strpos($next, '?')) : '';

@@ -62,7 +62,7 @@ foreach ($files as $file) {
 // Report what we ended up with.
 echo "Tables now present:\n";
 foreach ([MEMBER_TABLE, CONTACT_TYPE_TABLE, CONTACT_TABLE, GROUP_TABLE,
-          MEMBER_GROUP_TABLE, SESSION_TABLE, AUDIT_TABLE] as $table) {
+          MEMBER_GROUP_TABLE, SESSION_TABLE, AUDIT_TABLE, LABEL_TABLE] as $table) {
     printf("  %-24s %6d rows\n", $table, Database::count($table));
 }
 echo "\nDone.\n";

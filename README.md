@@ -16,6 +16,7 @@ no JavaScript beyond two `confirm()` prompts.
 - Groups (Administrator, Secretary, Treasurer, Newsletter contributor,
   Volunteer), used both for mailing lists and for deciding who may log in.
 - Staying logged in on several machines at once, each revocable separately.
+- Address labels onto any label stationery, printed by the browser.
 - An append-only audit log of logins, failures and record changes.
 
 Not built yet, deliberately: family memberships, subscription payments, member
@@ -32,6 +33,7 @@ how they want them to work.
 | `esa_group` | The groups. `Grants_Login` marks the ones that confer access, so giving the Secretary a login later is a data change, not a code change. |
 | `esa_member_group` | Which members are in which groups. |
 | `esa_session` | One row per logged-in browser. The cookie holds `selector:verifier`; only the SHA-256 of the verifier is stored, so a copy of this table cannot be replayed as a login. |
+| `esa_label` | One row per kind of label sheet, holding the exact geometry in millimetres. The idea is borrowed from the Heidelberg Historical Society's label table; nothing is shared with it. |
 | `esa_audit` | Append-only log. No foreign key on `Member_ID` on purpose: the log outlives the row, so deleting a member does not erase the evidence. |
 
 ## Who may log in
@@ -48,6 +50,36 @@ browser immediately. The page refuses to let you remove your own
 administrator group, set your own leaving date, or delete your own record,
 because any of those would lock you out mid-click.
 
+## Labels
+
+`labels.php` prints address labels for **whatever selection is on the member
+list**. Search or filter there, press *Print labels for this selection*, and
+the same people come through — `include/MemberQuery.php` owns the meaning of
+the filters so the two pages cannot drift apart.
+
+The geometry of each kind of label sheet is a row in `esa_label`, every
+measurement in millimetres, seeded with the common Avery A4 stationery.
+`label_setup.php` edits it, because label printing never works first time and
+the fix is almost always a millimetre or two on the top or left margin.
+
+Options when printing: order by family name or by postcode (postcode order is
+what Australia Post wants for a bulk lodgement); skip the first N positions to
+use a part-used sheet; and draw the label edges for a test print on plain
+paper, which you hold against a real sheet to check the alignment.
+
+Members with no postal address are listed by name rather than silently dropped,
+and addresses with more lines than the stationery can fit are flagged before
+you waste a sheet.
+
+**Rendering is HTML and CSS, printed by the browser** — not SVG through
+Inkscape and qpdf as the Heidelberg system does. That is deliberate: neither
+binary exists on shared cPanel hosting and `exec()` is usually disabled there,
+so a server-side toolchain would have to be rebuilt for the real host. The cost
+is that the browser's print settings matter: **margins None and scale 100%**,
+or every measurement is multiplied by whatever the browser decided. The sheet
+page says so in a banner that does not print. "Save as PDF" in the print
+dialogue still produces a PDF for anyone who wants one.
+
 ## Layout
 
 ```
@@ -56,8 +88,11 @@ index.php         front door: member list, or login
 login.php         log in            logout.php    log out (POST only)
 members.php       list, search and filter
 member.php        view / add / edit one member, their contacts and groups
+labels.php        print address labels for the current selection
+label_setup.php   the geometry of each kind of label sheet
 account.php       own password, and the browsers you are signed in on
-include/          bootstrap, Database, Auth, ErrorHandler, Page, utils
+include/          bootstrap, Database, Auth, ErrorHandler, Page, utils,
+                  MemberQuery (what the list filters mean), Labels (sheet geometry)
 schema/           the SQL, with {PREFIX} placeholders
 bin/              command-line tools (see below)
 config-sample/    templates to copy outside the web root
