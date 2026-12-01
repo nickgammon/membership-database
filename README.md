@@ -1,0 +1,153 @@
+# Membership database
+
+A small PHP/MySQL membership register for a society, built for the
+**Example Historical Society** but with nothing society-specific in the
+code — the name, the database and the behaviour all come from a configuration
+file outside the web root.
+
+No framework, no Composer, no npm. Plain PHP 8 with PDO/MySQL, one stylesheet,
+no JavaScript beyond two `confirm()` prompts.
+
+## What it does today
+
+- Administrators log in with a username and password.
+- The member register: add, edit, search and delete members.
+- Contact details of any number and kind per member, in a separate table.
+- Groups (Administrator, Secretary, Treasurer, Newsletter contributor,
+  Volunteer), used both for mailing lists and for deciding who may log in.
+- Staying logged in on several machines at once, each revocable separately.
+- An append-only audit log of logins, failures and record changes.
+
+Not built yet, deliberately: family memberships, subscription payments, member
+self-service, mailing-list and label output. Those wait until the society says
+how they want them to work.
+
+## Shape of the data
+
+| Table | Holds |
+|---|---|
+| `esa_member` | One row per person or institution. Names, joined/left dates, notes, and the login columns (all nullable — most members have no login). |
+| `esa_contact_type` | The kinds of contact detail: email, mobile, home phone, postal and street address, web URL, Facebook handle. `Kind` groups them so every email type feeds a mailing list and every address type feeds labels. |
+| `esa_contact` | One row per contact detail. A member may have three email addresses and two phones; each is its own row, tagged with its type. Follows the `person_contact` pattern in the home management system. |
+| `esa_group` | The groups. `Grants_Login` marks the ones that confer access, so giving the Secretary a login later is a data change, not a code change. |
+| `esa_member_group` | Which members are in which groups. |
+| `esa_session` | One row per logged-in browser. The cookie holds `selector:verifier`; only the SHA-256 of the verifier is stored, so a copy of this table cannot be replayed as a login. |
+| `esa_audit` | Append-only log. No foreign key on `Member_ID` on purpose: the log outlives the row, so deleting a member does not erase the evidence. |
+
+## Who may log in
+
+All three must hold, and they are re-checked on **every** request, not just at
+login:
+
+1. a `Username` and a `Password_Hash` are set;
+2. `Blocked` is 0 and `Date_Left` is NULL;
+3. the member belongs to at least one group with `Grants_Login = 1`.
+
+So taking somebody out of the Administrator group signs them out of every
+browser immediately. The page refuses to let you remove your own
+administrator group, set your own leaving date, or delete your own record,
+because any of those would lock you out mid-click.
+
+## Layout
+
+```
+esa.css           the whole stylesheet
+index.php         front door: member list, or login
+login.php         log in            logout.php    log out (POST only)
+members.php       list, search and filter
+member.php        view / add / edit one member, their contacts and groups
+account.php       own password, and the browsers you are signed in on
+include/          bootstrap, Database, Auth, ErrorHandler, Page, utils
+schema/           the SQL, with {PREFIX} placeholders
+bin/              command-line tools (see below)
+config-sample/    templates to copy outside the web root
+```
+
+Every page starts with `require_once __DIR__ . '/include/bootstrap.php';`,
+which loads the config, connects the database, defines the table-name
+constants, and restores the login from the cookie.
+
+`he()` in `include/utils.php` is the HTML-escape shorthand. Everything from a
+member or the database goes through it on the way out.
+
+## Installing
+
+1. **Database.** Create a database and a user with full rights on it. On cPanel
+   that is *MySQL Databases*; both names get the account prefix.
+
+2. **Files.** Upload everything to the document root of the subdomain —
+   for example `admin.examplesociety.org.au`. Only the top-level `.php` files
+   and `esa.css` need to be reachable; `.htaccess` blocks the rest.
+
+3. **Config.** Copy `config-sample/esa.php` and
+   `config-sample/esa_passwords.php` to a directory **above** the document
+   root, such as `/home/<account>/config/`, and edit them. Then create
+   `include/local-paths.php`:
+
+   ```php
+   <?php define('CONFIG_DIR', '/home/<account>/config');
+   ```
+
+   Set `'debug' => false` on a live site.
+
+4. **Tables.**
+
+   ```bash
+   php bin/install_schema.php
+   ```
+
+   Safe to re-run: every statement is `CREATE TABLE IF NOT EXISTS` or
+   `INSERT IGNORE`, so this is also how you apply a later schema file.
+
+5. **First administrator.** Nobody can log in until there is one, and the web
+   pages cannot create one — only this script can, and only from a shell:
+
+   ```bash
+   php bin/make_admin.php Marjorie Haldane marjorie marjorie@example.com
+   php bin/make_admin.php --member=12 keith      # login for an existing member
+   ```
+
+   If the hosting plan has no shell access, run it once locally against the
+   live database, or add the rows by hand in phpMyAdmin.
+
+6. **Check.** Visit the subdomain over HTTPS, log in, and confirm that
+   `https://.../include/bootstrap.php` returns 404 rather than source code.
+
+### Demonstration data
+
+```bash
+php bin/demo_data.php
+```
+
+Seven invented members with contacts and groups, so the pages can be shown to
+a committee before any real data exists. It refuses to run if more than five
+members are already present.
+
+## Testing
+
+There is no test suite — PHP is interpreted, so changes take effect on save.
+Check syntax before uploading:
+
+```bash
+php -l member.php
+```
+
+`include/ErrorHandler.php` promotes every PHP warning and notice to an
+exception, so a page that renders at all is a page with no warnings in it.
+`'debug' => true` shows the stack trace; `false` shows a civil error page and
+logs the detail.
+
+## Notes for the live host
+
+- **Email.** Running on the same server as the society's existing website
+  means outbound mail comes from the IP its SPF record already authorises, so
+  password resets and notices should deliver without extra work. Verify it
+  once by sending to an external mailbox and reading the received headers.
+- **Backups.** The host's own backups are a copy on the host's own
+  infrastructure. Take an independent `mysqldump` offsite as well — member
+  details on shared hosting with no separate backup is the likeliest way this
+  ends badly.
+- **Shared fate.** If this runs in the same cPanel account as a WordPress
+  site, a WordPress compromise reaches the same filesystem. The separate
+  database user, the config above the document root and the unshared database
+  all limit the damage, but they do not remove it.

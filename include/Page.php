@@ -1,0 +1,111 @@
+<?php
+/**
+ * The page chrome: everything outside the content of a page.
+ *
+ * Page::top() ... content ... Page::bottom() wraps every page, so the
+ * navigation, the society name and the stylesheet are defined in one place.
+ */
+class Page
+{
+    private static bool $opened = false;
+
+
+    /**
+     * Open a page.  $title is the browser tab title and the main heading;
+     * pass $heading separately when they should differ.
+     */
+    public static function top(string $title, ?string $heading = null): void
+    {
+        self::$opened = true;
+
+        header('Content-Type: text/html; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+        header('Referrer-Policy: same-origin');
+
+        $society = (string) config('society.name', 'Membership database');
+        $short   = (string) config('society.short_name', '');
+
+        echo '<!doctype html>', "\n";
+        echo '<html lang="en">', "\n<head>\n";
+        echo '<meta charset="utf-8">', "\n";
+        echo '<meta name="viewport" content="width=device-width, initial-scale=1">', "\n";
+        echo '<title>', he($title), ' — ', he($short !== '' ? $short : $society), '</title>', "\n";
+        echo '<link rel="stylesheet" href="esa.css?v=1">', "\n";
+        echo "</head>\n<body>\n";
+
+        echo '<header class="site">', "\n";
+        echo '  <div class="site-inner">', "\n";
+        echo '    <div class="brand">';
+        if (Auth::isLoggedIn()) {
+            echo '<a href="members.php">', he($society), '</a>';
+        } else {
+            echo he($society);
+        }
+        echo '<span class="brand-sub">Membership database</span></div>', "\n";
+
+        if (Auth::isLoggedIn()) {
+            echo '    <nav>', "\n";
+            self::navLink('members.php', 'Members');
+            self::navLink('member.php?new=1', 'Add member');
+            self::navLink('account.php', 'My account');
+            echo '      <form method="post" action="logout.php" class="inline-form">',
+                 csrfField(),
+                 '<button type="submit" class="link-button">Log out</button></form>', "\n";
+            echo '    </nav>', "\n";
+            echo '    <div class="whoami">', he(Auth::name()), '</div>', "\n";
+        }
+
+        echo '  </div>', "\n";
+        echo "</header>\n";
+
+        echo '<main>', "\n";
+
+        if ($heading !== '' ) {
+            echo '<h1>', he($heading ?? $title), '</h1>', "\n";
+        }
+
+        $flash = takeFlash();
+        if ($flash) {
+            self::notice($flash['message'], $flash['kind']);
+        }
+    }
+
+
+    private static function navLink(string $href, string $label): void
+    {
+        $here = basename($_SERVER['SCRIPT_NAME'] ?? '');
+        $target = strtok($href, '?');
+        $class = ($target === $here && !str_contains($href, 'new=1')) ? ' class="current"' : '';
+        echo '      <a href="', he($href), '"', $class, '>', he($label), '</a>', "\n";
+    }
+
+
+    /**
+     * A coloured message box.  $kind is ok, warn or error.
+     */
+    public static function notice(string $message, string $kind = 'ok'): void
+    {
+        $allowed = ['ok', 'warn', 'error'];
+        $kind = in_array($kind, $allowed, true) ? $kind : 'ok';
+        echo '<p class="notice notice-', $kind, '">', he($message), '</p>', "\n";
+    }
+
+
+    public static function bottom(): void
+    {
+        if (!self::$opened) {
+            return;
+        }
+        $email = (string) config('society.email', '');
+        echo "</main>\n";
+        echo '<footer class="site">', "\n";
+        echo '  <div class="site-inner">';
+        echo 'In-house membership database';
+        if ($email !== '') {
+            echo ' · <a href="mailto:', he($email), '">', he($email), '</a>';
+        }
+        echo '</div>', "\n";
+        echo "</footer>\n";
+        echo "</body>\n</html>\n";
+    }
+}

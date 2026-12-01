@@ -1,0 +1,7 @@
+# The real configuration lives outside the web root and is never committed.
+# config-sample/ holds the templates to copy.
+include/local-paths.php
+
+# Editor and OS litter
+*~
+.DS_Store

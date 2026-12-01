@@ -1,0 +1,20 @@
+# Keep the directories that are not meant to be fetched over the web out of
+# reach, in case the application is ever installed somewhere its document root
+# is the project directory rather than a public_html beneath it.
+
+Options -Indexes
+
+<IfModule mod_authz_core.c>
+    <FilesMatch "\.(sql|md)$">
+        Require all denied
+    </FilesMatch>
+</IfModule>
+
+RedirectMatch 404 ^/(.*/)?(include|bin|schema)/
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+</IfModule>
+
+DirectoryIndex index.php

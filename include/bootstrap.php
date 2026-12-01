@@ -1,0 +1,119 @@
+<?php
+/**
+ * Every page starts with:
+ *
+ *     require_once __DIR__ . '/include/bootstrap.php';
+ *
+ * In order this file: starts output buffering so the error handler can discard
+ * a half-written page, loads the helpers and classes, reads the configuration
+ * from outside the web root, registers the error handler, starts the PHP
+ * session, connects to the database, names the tables, and restores the login.
+ *
+ * There is nothing society-specific here.  All of that is in the config file.
+ */
+
+ob_start();                 // lets ErrorHandler throw away partial output
+
+require_once __DIR__ . '/utils.php';
+require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/ErrorHandler.php';
+require_once __DIR__ . '/Auth.php';
+require_once __DIR__ . '/Page.php';
+
+
+// ---------------------------------------------------------------------------
+// Configuration, from outside the web root so it can never be served as text.
+//
+// include/local-paths.php is optional and git-ignored: it exists only to point
+// a particular machine at a different config directory.  On cPanel hosting
+// that is the account's home directory, which is above public_html.
+// ---------------------------------------------------------------------------
+$localPaths = __DIR__ . '/local-paths.php';
+if (file_exists($localPaths)) {
+    require $localPaths;                      // may define CONFIG_DIR
+}
+if (!defined('CONFIG_DIR')) {
+    define('CONFIG_DIR', '/var/www/config');
+}
+
+$_configFile    = CONFIG_DIR . '/esa.php';
+$_passwordsFile = CONFIG_DIR . '/esa_passwords.php';
+
+foreach ([$_configFile, $_passwordsFile] as $_f) {
+    if (!is_readable($_f)) {
+        http_response_code(500);
+        header('Content-Type: text/plain; charset=utf-8');
+        exit("Configuration file not readable: {$_f}\n\n"
+           . "Copy the sample configuration into place and make it readable by the web server.\n");
+    }
+}
+
+$config = require $_configFile;
+$config = array_replace_recursive($config, require $_passwordsFile);
+unset($_configFile, $_passwordsFile, $_f);
+
+
+// Australian local time for every date() and strtotime() call.  Without this
+// PHP works in UTC and an evening edit is stamped with tomorrow's date.
+date_default_timezone_set($config['timezone'] ?? 'Australia/Melbourne');
+
+ErrorHandler::register(
+    (bool) ($config['debug'] ?? false),
+    (string) ($config['society']['webmaster'] ?? '')
+);
+
+
+// ---------------------------------------------------------------------------
+// PHP session — used only for the CSRF token and one-off flash messages.
+// Staying logged in is the cookie in Auth, not this.
+// ---------------------------------------------------------------------------
+if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
+    session_set_cookie_params([
+        'path'     => '/',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
+
+// ---------------------------------------------------------------------------
+// Database
+// ---------------------------------------------------------------------------
+Database::connect(
+    sprintf(
+        'mysql:host=%s;dbname=%s;charset=%s',
+        $config['db']['host'],
+        $config['db']['name'],
+        $config['db']['charset'] ?? 'utf8mb4'
+    ),
+    $config['db']['user'],
+    $config['db']['password']
+);
+
+
+// ---------------------------------------------------------------------------
+// Table names.
+//
+// Defined once here from the configured prefix, so that two societies can
+// share one database on a hosting plan that rations them, and so that no SQL
+// anywhere in the application hard-codes a table name.
+// ---------------------------------------------------------------------------
+$_prefix = $config['table_prefix'] ?? 'esa_';
+
+define('MEMBER_TABLE',       $_prefix . 'member');
+define('CONTACT_TABLE',      $_prefix . 'contact');
+define('CONTACT_TYPE_TABLE', $_prefix . 'contact_type');
+define('GROUP_TABLE',        $_prefix . 'group');
+define('MEMBER_GROUP_TABLE', $_prefix . 'member_group');
+define('SESSION_TABLE',      $_prefix . 'session');
+define('AUDIT_TABLE',        $_prefix . 'audit');
+
+unset($_prefix);
+
+
+// Restore the login from the browser's cookie, if it has one.  Not in CLI scripts,
+// which have no browser and no cookie.
+if (PHP_SAPI !== 'cli') {
+    Auth::init();
+}
