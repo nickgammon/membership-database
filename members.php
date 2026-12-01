@@ -83,7 +83,7 @@ if ($members) {
            JOIN `' . CONTACT_TYPE_TABLE . '` t ON t.`Contact_Type_ID` = c.`Contact_Type_ID`
           WHERE c.`Member_ID` IN (' . $holes . ')
             AND t.`Kind` IN (\'email\', \'phone\')
-          ORDER BY c.`Preferred` DESC, t.`Sort_Order`, c.`Sort_Order`, c.`Contact_ID`',
+          ORDER BY t.`Sort_Order`, c.`Preferred` DESC, c.`Sort_Order`, c.`Contact_ID`',
         $ids
     ) as $row) {
         $contactsByMember[(int) $row['Member_ID']][$row['Kind']][] = $row['Contact'];

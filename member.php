@@ -442,49 +442,56 @@ function applyContacts(int $memberId, array $rows): void
         }
     }
 
-    enforceOnePreferredPerKind($memberId);
+    enforceOnePreferredPerType($memberId);
 }
 
 
 /**
- * Make sure each kind of contact detail has exactly one preferred entry.
+ * Make sure each contact TYPE has exactly one preferred entry.
  *
- * Two preferred email addresses leaves "which one do we write to" unanswered;
- * none at all leaves a mailing list with nothing to pick.  So among the ticked
- * ones the lowest Contact_ID wins, and a kind with nothing ticked has its first
- * entry promoted.  An editor who adds one email address and ticks nothing still
- * ends up with a record the mailing lists can use.
+ * Per type, not per kind.  Postal address and Street address are both of kind
+ * 'address', so electing one preferred per kind meant that ticking a street
+ * address silently un-ticked the postal one — a tick that appeared to mean
+ * "post here" while the label printer took no notice.  Now each type keeps its
+ * own tick, and which TYPE a label prefers is decided by the type's Sort_Order
+ * on the contact types page, where it is visible and editable.
+ *
+ * Within a type the tick still earns its keep: two preferred email addresses
+ * would leave "which one do we write to" unanswered, and none at all would
+ * leave a mailing list with nothing to pick.  So among the ticked ones the
+ * lowest Contact_ID wins, and a type with nothing ticked has its first entry
+ * promoted — an editor who adds one address and ticks nothing still ends up
+ * with a record the mailing lists can use.
  */
-function enforceOnePreferredPerKind(int $memberId): void
+function enforceOnePreferredPerType(int $memberId): void
 {
     $rows = Database::fetchAll(
-        'SELECT c.`Contact_ID`, t.`Kind`, c.`Preferred`
+        'SELECT c.`Contact_ID`, c.`Contact_Type_ID`, c.`Preferred`
            FROM `' . CONTACT_TABLE . '` c
-           JOIN `' . CONTACT_TYPE_TABLE . '` t ON t.`Contact_Type_ID` = c.`Contact_Type_ID`
           WHERE c.`Member_ID` = ?
           ORDER BY c.`Contact_ID`',
         [$memberId]
     );
 
-    // Gather the rows of each kind, in Contact_ID order.
-    $byKind = [];
+    // Gather the rows of each type, in Contact_ID order.
+    $byType = [];
     foreach ($rows as $row) {
-        $byKind[$row['Kind']][] = $row;
+        $byType[(int) $row['Contact_Type_ID']][] = $row;
     }
 
-    foreach ($byKind as $kindRows) {
+    foreach ($byType as $typeRows) {
         $winner = null;
-        foreach ($kindRows as $row) {
+        foreach ($typeRows as $row) {
             if ((int) $row['Preferred'] === 1) {
                 $winner = (int) $row['Contact_ID'];
                 break;
             }
         }
         if ($winner === null) {
-            $winner = (int) $kindRows[0]['Contact_ID'];   // nothing ticked: promote the first
+            $winner = (int) $typeRows[0]['Contact_ID'];   // nothing ticked: promote the first
         }
 
-        foreach ($kindRows as $row) {
+        foreach ($typeRows as $row) {
             $should = ((int) $row['Contact_ID'] === $winner) ? 1 : 0;
             if ((int) $row['Preferred'] !== $should) {
                 Database::update(CONTACT_TABLE, ['Preferred' => $should],

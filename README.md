@@ -77,7 +77,7 @@ text and safe to rename at any time. The kinds live in `MemberQuery::KINDS`:
 |---|---|
 | `email` | Feeds email lists; shown in the Email column |
 | `phone` | Shown in the Phone column |
-| `address` | What the label printer looks for |
+| `address` | What the label printer looks for; the type's order decides which one |
 | `date` | Checked and stored as `YYYY-MM-DD`; the form offers a date picker |
 | `url`, `handle`, `other` | Recorded, nothing special |
 
@@ -155,6 +155,13 @@ The geometry of each kind of label sheet is a row in `esa_label`, every
 measurement in millimetres, seeded with the common Avery A4 stationery.
 `label_setup.php` edits it, because label printing never works first time and
 the fix is almost always a millimetre or two on the top or left margin.
+
+**Which address gets printed.** A member may have both a postal and a street
+address. The **contact type's Sort_Order decides**, which is why Postal address
+is seeded ahead of Street address — a postal address is the one to post to. The
+*Preferred* tick decides only between two entries of the *same* type, such as
+two postal addresses. Reorder the types on the contact types page to change the
+precedence.
 
 Options when printing: order by family name or by postcode (postcode order is
 what Australia Post wants for a bulk lodgement); skip the first N positions to

@@ -208,11 +208,17 @@ class MemberQuery
     /**
      * The sub-select that picks one member's best postal address.
      *
-     * Ordering by Preferred first honours an explicit choice; then by the
-     * contact type's Sort_Order, which is why Postal address is seeded ahead
-     * of Street address — a postal address is the right one to post to.  No
-     * type name is hard-coded, so a society that adds its own address types
-     * only has to place them in the order it wants.
+     * The contact type's Sort_Order comes FIRST, before the Preferred tick.
+     * That is deliberate and was once the other way round, which was a bug:
+     * Preferred is auto-elected as whichever entry of a kind was recorded
+     * first, so a member whose street address was typed in before their postal
+     * one had the street address printed on the label.  Type precedence is the
+     * thing an editor can see and set — Postal address is seeded ahead of
+     * Street address on the contact types page — whereas the tick is a
+     * side-effect of data entry order.  No type name is hard-coded, so a
+     * society that adds its own address types only has to place them in the
+     * order it wants.  Preferred still decides between two entries of the
+     * SAME type, which is what it is good for.
      */
     public static function addressSubselect(): string
     {
@@ -220,7 +226,7 @@ class MemberQuery
                    FROM `' . CONTACT_TABLE . '` c
                    JOIN `' . CONTACT_TYPE_TABLE . '` t ON t.`Contact_Type_ID` = c.`Contact_Type_ID`
                   WHERE c.`Member_ID` = m.`Member_ID` AND t.`Kind` = \'address\'
-                  ORDER BY c.`Preferred` DESC, t.`Sort_Order`, c.`Contact_ID`
+                  ORDER BY t.`Sort_Order`, c.`Preferred` DESC, c.`Contact_ID`
                   LIMIT 1)';
     }
 
