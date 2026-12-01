@@ -42,41 +42,50 @@ $orderBy = match ($sort) {
     default  => 'm.`Family_Name`, m.`Given_Name`',
 };
 
-// The preferred email and phone come from correlated sub-selects rather than
-// joins, so a member with three email addresses still yields one row.
-// LIMIT values are interpolated because they are integers this script
-// computed, not input: placeholders in LIMIT are sent as strings and rejected.
 $members = Database::fetchAll(
-    'SELECT m.*,
-            (SELECT c.`Contact` FROM `' . CONTACT_TABLE . '` c
-               JOIN `' . CONTACT_TYPE_TABLE . '` t ON t.`Contact_Type_ID` = c.`Contact_Type_ID`
-              WHERE c.`Member_ID` = m.`Member_ID` AND t.`Kind` = \'email\'
-              ORDER BY c.`Preferred` DESC, c.`Sort_Order`, c.`Contact_ID` LIMIT 1) AS `Email`,
-            (SELECT c.`Contact` FROM `' . CONTACT_TABLE . '` c
-               JOIN `' . CONTACT_TYPE_TABLE . '` t ON t.`Contact_Type_ID` = c.`Contact_Type_ID`
-              WHERE c.`Member_ID` = m.`Member_ID` AND t.`Kind` = \'phone\'
-              ORDER BY c.`Preferred` DESC, c.`Sort_Order`, c.`Contact_ID` LIMIT 1) AS `Phone`
+    'SELECT m.*
        FROM `' . MEMBER_TABLE . '` m
       WHERE ' . $whereSql . '
       ORDER BY ' . $orderBy . '
       LIMIT ' . (int) $pageSize . ' OFFSET ' . (int) $offset,
     $params
 );
+// LIMIT and OFFSET above are interpolated because they are integers this
+// script computed, not input: placeholders there are sent as strings and
+// rejected.
 
-// Group names for everybody on this page, in one query rather than one each.
-$groupsByMember = [];
+// Groups, email addresses and phone numbers for everybody on this page, in two
+// queries rather than two per member.  Fetched as lists rather than with
+// LIMIT 1 sub-selects so that a member with a mobile *and* a home phone shows
+// both; the preferred one of each kind comes first.
+$groupsByMember   = [];
+$contactsByMember = [];
+
 if ($members) {
-    $ids = array_column($members, 'Member_ID');
-    $rows = Database::fetchAll(
+    $ids    = array_column($members, 'Member_ID');
+    $holes  = implode(',', array_fill(0, count($ids), '?'));
+
+    foreach (Database::fetchAll(
         'SELECT mg.`Member_ID`, g.`Name`
            FROM `' . MEMBER_GROUP_TABLE . '` mg
            JOIN `' . GROUP_TABLE . '` g ON g.`Group_ID` = mg.`Group_ID`
-          WHERE mg.`Member_ID` IN (' . implode(',', array_fill(0, count($ids), '?')) . ')
+          WHERE mg.`Member_ID` IN (' . $holes . ')
           ORDER BY g.`Sort_Order`, g.`Name`',
         $ids
-    );
-    foreach ($rows as $row) {
+    ) as $row) {
         $groupsByMember[(int) $row['Member_ID']][] = $row['Name'];
+    }
+
+    foreach (Database::fetchAll(
+        'SELECT c.`Member_ID`, c.`Contact`, t.`Kind`
+           FROM `' . CONTACT_TABLE . '` c
+           JOIN `' . CONTACT_TYPE_TABLE . '` t ON t.`Contact_Type_ID` = c.`Contact_Type_ID`
+          WHERE c.`Member_ID` IN (' . $holes . ')
+            AND t.`Kind` IN (\'email\', \'phone\')
+          ORDER BY c.`Preferred` DESC, t.`Sort_Order`, c.`Sort_Order`, c.`Contact_ID`',
+        $ids
+    ) as $row) {
+        $contactsByMember[(int) $row['Member_ID']][$row['Kind']][] = $row['Contact'];
     }
 }
 
@@ -183,10 +192,16 @@ Page::top('Members', '', 'wide');
             <span class="badge" title="Has a login">login</span>
           <?php endif; ?>
         </td>
-        <td><?php if ($m['Email']): ?>
-              <a href="mailto:<?= he($m['Email']) ?>"><?= he($m['Email']) ?></a>
-            <?php endif; ?></td>
-        <td class="phone"><?= he((string) $m['Phone']) ?></td>
+        <td>
+          <?php foreach ($contactsByMember[$id]['email'] ?? [] as $email): ?>
+            <div><a href="mailto:<?= he($email) ?>"><?= he($email) ?></a></div>
+          <?php endforeach; ?>
+        </td>
+        <td class="phone">
+          <?php foreach ($contactsByMember[$id]['phone'] ?? [] as $phone): ?>
+            <div><?= he($phone) ?></div>
+          <?php endforeach; ?>
+        </td>
         <td class="groups"><?= he(implode(', ', $groupsByMember[$id] ?? [])) ?></td>
         <td class="date"><?= he(showDate($m['Date_Joined'])) ?></td>
         <?php if ($status !== 'current'): ?>

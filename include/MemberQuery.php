@@ -9,6 +9,23 @@
  */
 class MemberQuery
 {
+    /**
+     * The kinds of contact detail the code itself knows about, and what each
+     * one makes happen.  A contact type's Kind decides behaviour, so these
+     * values are not free text: 'address' is what the label printer looks for
+     * and 'email' and 'phone' are the columns on the member list.  The contact
+     * types page offers exactly this list.
+     */
+    public const KINDS = [
+        'email'   => 'Email address — feeds email lists',
+        'phone'   => 'Phone number — shown in the Phone column',
+        'address' => 'Postal address — used for printing labels',
+        'date'    => 'Date — checked and stored as a real date',
+        'url'     => 'Web address',
+        'handle'  => 'Social media name',
+        'other'   => 'Something else',
+    ];
+
     public const STATUSES = ['current', 'left', 'all'];
     public const SORTS    = ['name', 'joined', 'left', 'postcode'];
 

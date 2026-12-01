@@ -35,7 +35,7 @@ class Page
         echo '<meta charset="utf-8">', "\n";
         echo '<meta name="viewport" content="width=device-width, initial-scale=1">', "\n";
         echo '<title>', he($title), ' — ', he($short !== '' ? $short : $society), '</title>', "\n";
-        echo '<link rel="stylesheet" href="esa.css?v=2">', "\n";
+        echo '<link rel="stylesheet" href="esa.css?v=3">', "\n";
         echo "</head>\n";
         echo '<body', $bodyClass !== '' ? ' class="' . he($bodyClass) . '"' : '', ">\n";
 
@@ -54,6 +54,7 @@ class Page
             self::navLink('members.php', 'Members');
             self::navLink('member.php?new=1', 'Add member');
             self::navLink('labels.php', 'Labels');
+            self::navLink('setup.php', 'Setup');
             self::navLink('account.php', 'My account');
             echo '      <form method="post" action="logout.php" class="inline-form">',
                  csrfField(),

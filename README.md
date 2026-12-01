@@ -17,6 +17,8 @@ no JavaScript beyond two `confirm()` prompts.
   Volunteer), used both for mailing lists and for deciding who may log in.
 - Staying logged in on several machines at once, each revocable separately.
 - Address labels onto any label stationery, printed by the browser.
+- Groups, contact types and label stationery all maintainable in the browser.
+- Contact values checked as they are entered, according to their kind.
 - An append-only audit log of logins, failures and record changes.
 
 Not built yet, deliberately: family memberships, subscription payments, member
@@ -49,6 +51,59 @@ So taking somebody out of the Administrator group signs them out of every
 browser immediately. The page refuses to let you remove your own
 administrator group, set your own leaving date, or delete your own record,
 because any of those would lock you out mid-click.
+
+## Setup: the reference data
+
+`setup.php` is a hub for the three lists member records draw on.
+
+- **`groups.php`** — add, rename and delete groups. A group in use cannot be
+  deleted; the page says how many members are in it and who they are. The page
+  also refuses to take the login flag off the only group granting *you* access,
+  since that would lock you out on the next click. Withdrawing the flag from a
+  group ends the sessions of everybody else in it.
+- **`contact_types.php`** — add, rename and delete contact types. One in use
+  cannot be deleted, because the details recorded against it would go too.
+  Changing a type's *kind* warns how many existing values would no longer
+  satisfy the new rules.
+- **`label_setup.php`** — the label geometry (see below).
+
+### Kinds, and what they do
+
+A contact type's **Kind** is what the code acts on; the Description is free
+text and safe to rename at any time. The kinds live in `MemberQuery::KINDS`:
+
+| Kind | What it makes happen |
+|---|---|
+| `email` | Feeds email lists; shown in the Email column |
+| `phone` | Shown in the Phone column |
+| `address` | What the label printer looks for |
+| `date` | Checked and stored as `YYYY-MM-DD`; the form offers a date picker |
+| `url`, `handle`, `other` | Recorded, nothing special |
+
+Adding a contact type therefore gets the right checking and the right
+behaviour for free, with no code change — "Date joined committee" with kind
+`date` works the moment it is saved.
+
+### Validation
+
+`include/Contacts.php` checks a value against its type's kind on the way in.
+It is forgiving about format and strict about sense, because a membership
+register records what the member told you:
+
+- **email** — must be a real address; stray spaces from copy-and-paste are
+  removed rather than rejected.
+- **phone** — digits, spaces, `+ ( ) - .` only, at least six digits. Letters
+  are refused, because "ring after 6pm" belongs in the member's notes.
+- **date** — accepts `3/4/1950`, `3 Apr 1950`, `1950-04-03` and similar,
+  day-first so `3/4/1950` is April. Stored as `1950-04-03`, displayed as
+  `3 Apr 1950`. Impossible dates such as `31/02/1950` and obvious typing slips
+  such as the year 2850 are refused.
+- **url** — `example.com` is accepted and stored as `https://example.com`.
+- **address**, **handle**, **other** — kept as typed.
+
+Everything in one form is checked before anything is written, so one mistyped
+address does not discard the good phone number entered beside it. The form
+comes back showing exactly what was typed, with the offending row marked.
 
 ## Labels
 
@@ -89,10 +144,14 @@ login.php         log in            logout.php    log out (POST only)
 members.php       list, search and filter
 member.php        view / add / edit one member, their contacts and groups
 labels.php        print address labels for the current selection
+setup.php         hub for the three reference-data pages below
+groups.php        add / rename / delete groups
+contact_types.php add / rename / delete contact types
 label_setup.php   the geometry of each kind of label sheet
 account.php       own password, and the browsers you are signed in on
 include/          bootstrap, Database, Auth, ErrorHandler, Page, utils,
-                  MemberQuery (what the list filters mean), Labels (sheet geometry)
+                  MemberQuery (what the list filters mean), Labels (sheet
+                  geometry), Contacts (checking values by kind)
 schema/           the SQL, with {PREFIX} placeholders
 bin/              command-line tools (see below)
 config-sample/    templates to copy outside the web root

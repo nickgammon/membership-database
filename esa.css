@@ -340,3 +340,19 @@ tbody tr:last-child td { border-bottom: 0; }
   .contacts th.tick, .contacts td.tick { width: auto; }
   .site-inner { padding-left: 16px; padding-right: 16px; }
 }
+
+/* ---- validation feedback on a form row ----------------------------------- */
+
+.field-error {
+  display: block;
+  color: var(--err-ink);
+  font-size: 0.85rem;
+  margin-top: 0.2rem;
+  font-weight: 600;
+}
+tr.row-error td { background: var(--err-bg); }
+tr.row-error input[type="text"], tr.row-error input[type="email"],
+tr.row-error input[type="tel"],  tr.row-error input[type="url"],
+tr.row-error input[type="date"], tr.row-error textarea {
+  border-color: var(--err-line);
+}

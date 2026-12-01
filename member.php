@@ -187,6 +187,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        // Check every contact value against the kind its type declares,
+        // before anything is written, so one bad email address does not
+        // discard the good phone number typed in the same form.
+        $contactRows = collectContacts($contactTypes, $errors);
+
         if (!$errors) {
             $core = [
                 'Given_Name'        => $given,
@@ -201,7 +206,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
 
             $newId = Database::transaction(function () use (
-                $core, $id, $isNew, $wantGroups, $contactTypes
+                $core, $id, $isNew, $wantGroups, $contactRows
             ) {
                 if ($isNew) {
                     $core['Creation_Date'] = nowSql();
@@ -214,7 +219,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 saveGroups($memberId, $wantGroups);
-                saveContacts($memberId, $contactTypes);
+                applyContacts($memberId, $contactRows);
 
                 return $memberId;
             });
@@ -270,83 +275,171 @@ function saveGroups(int $memberId, array $wantGroups): void
 
 
 /**
- * Apply the posted contact rows: update the ones that changed, delete the ones
- * emptied or ticked for removal, and add any new ones that were filled in.
+ * Read the posted contact rows, check every value against the kind its type
+ * declares, and return them in one shape the saver and the form both use.
  *
- * Clearing a value deletes the row.  That is deliberate: "remove this phone
+ * Checking happens before anything is written, so a mistyped email address
+ * does not get stored while the good phone number typed in the same form is
+ * thrown away.  Each row carries the value as typed, the cleaned value to
+ * store, and the complaint if there is one, so the form can redisplay exactly
+ * what the editor wrote with the problem marked beside it.
+ *
+ * Clearing a value removes the row. That is deliberate: "remove this phone
  * number" and "blank out this phone number" are the same intention, and a row
- * holding an empty string would otherwise show up in mailing lists.
+ * holding an empty string would otherwise turn up in a mailing list.
  */
-function saveContacts(int $memberId, array $contactTypes): void
+function collectContacts(array $contactTypes, array &$errors): array
 {
-    $validTypes = array_map('intval', array_column($contactTypes, 'Contact_Type_ID'));
-
-    $existing = Database::fetchAll(
-        'SELECT * FROM `' . CONTACT_TABLE . '` WHERE `Member_ID` = ?', [$memberId]
-    );
+    $byId = [];
+    foreach ($contactTypes as $t) {
+        $byId[(int) $t['Contact_Type_ID']] = $t;
+    }
 
     $values    = (array) ($_POST['contact'] ?? []);
     $types     = (array) ($_POST['contact_type'] ?? []);
     $preferred = (array) ($_POST['preferred'] ?? []);
     $remove    = (array) ($_POST['remove_contact'] ?? []);
+    $newTypes  = (array) ($_POST['new_contact_type'] ?? []);
+    $newValues = (array) ($_POST['new_contact'] ?? []);
 
-    foreach ($existing as $row) {
-        $cid = (int) $row['Contact_ID'];
+    $rows = [];
 
-        if (!array_key_exists($cid, $values)) {
-            continue;                       // not on the form at all
+    foreach ($values as $cid => $raw) {
+        if (!is_scalar($raw) || !preg_match('/^\d+$/', (string) $cid)) {
+            continue;
+        }
+        $rows[] = contactRow(
+            (int) $cid,
+            (int) ($types[$cid] ?? 0),
+            (string) $raw,
+            isset($preferred[$cid]) ? 1 : 0,
+            isset($remove[$cid]),
+            $byId,
+            $errors
+        );
+    }
+
+    foreach ($newValues as $i => $raw) {
+        if (!is_scalar($raw) || trim((string) $raw) === '') {
+            continue;                        // a blank Add row is not an entry
+        }
+        $rows[] = contactRow(
+            null,
+            (int) ($newTypes[$i] ?? 0),
+            (string) $raw,
+            0,
+            false,
+            $byId,
+            $errors
+        );
+    }
+
+    return $rows;
+}
+
+
+/**
+ * One posted contact row, checked.  Shared by the existing and the new rows so
+ * that both are held to the same rules.
+ */
+function contactRow(?int $cid, int $typeId, string $raw, int $isPreferred,
+                     bool $delete, array $typesById, array &$errors): array
+{
+    $type = $typesById[$typeId] ?? null;
+
+    $row = [
+        'Contact_ID'      => $cid,
+        'Contact_Type_ID' => $typeId,
+        'Contact'         => trim($raw),       // as typed, for redisplay
+        'Clean'           => null,             // what to store
+        'Preferred'       => $isPreferred,
+        'Delete'          => $delete,
+        'Description'     => $type['Description'] ?? '',
+        'Kind'            => $type['Kind'] ?? 'other',
+        'Multiline'       => (int) ($type['Multiline'] ?? 0),
+        'Error'           => null,
+    ];
+
+    if ($type === null) {
+        $row['Error'] = 'has no valid contact type';
+        $errors[] = 'One of the contact details has no valid type. Please choose one.';
+        return $row;
+    }
+
+    // A row being removed, or emptied, needs no checking.
+    if ($delete || $row['Contact'] === '') {
+        $row['Clean'] = '';
+        return $row;
+    }
+
+    $problem = null;
+    $clean = Contacts::clean($row['Kind'], $row['Contact'], $problem);
+
+    if ($clean === null) {
+        $row['Error'] = $problem;
+        $errors[] = 'The ' . lcfirst($type['Description']) . ' "' . $row['Contact'] . '" ' . $problem . '.';
+    } else {
+        $row['Clean'] = $clean;
+    }
+
+    return $row;
+}
+
+
+/**
+ * Write the checked rows: delete the ones emptied or ticked for removal,
+ * update the ones that changed, insert the new ones.
+ */
+function applyContacts(int $memberId, array $rows): void
+{
+    $existing = [];
+    foreach (Database::fetchAll(
+        'SELECT * FROM `' . CONTACT_TABLE . '` WHERE `Member_ID` = ?', [$memberId]
+    ) as $row) {
+        $existing[(int) $row['Contact_ID']] = $row;
+    }
+
+    foreach ($rows as $row) {
+        // New row.
+        if ($row['Contact_ID'] === null) {
+            if ($row['Clean'] === null || $row['Clean'] === '') {
+                continue;
+            }
+            Database::insert(CONTACT_TABLE, [
+                'Member_ID'       => $memberId,
+                'Contact_Type_ID' => $row['Contact_Type_ID'],
+                'Contact'         => $row['Clean'],
+                'Preferred'       => 0,
+                'Creation_Date'   => nowSql(),
+                'Created_By'      => Auth::memberId(),
+                'Created_IP'      => clientIp(),
+            ]);
+            continue;
         }
 
-        $value = trim((string) $values[$cid]);
+        $cid = (int) $row['Contact_ID'];
+        $was = $existing[$cid] ?? null;
+        if ($was === null) {
+            continue;                        // deleted by somebody else meanwhile
+        }
 
-        if ($value === '' || isset($remove[$cid])) {
+        if ($row['Delete'] || $row['Clean'] === '') {
             Database::execute('DELETE FROM `' . CONTACT_TABLE . '` WHERE `Contact_ID` = ?', [$cid]);
             continue;
         }
 
-        $typeId = (int) ($types[$cid] ?? $row['Contact_Type_ID']);
-        if (!in_array($typeId, $validTypes, true)) {
-            $typeId = (int) $row['Contact_Type_ID'];
-        }
-
-        $isPreferred = isset($preferred[$cid]) ? 1 : 0;
-
-        if ($value !== $row['Contact']
-            || $typeId !== (int) $row['Contact_Type_ID']
-            || $isPreferred !== (int) $row['Preferred']) {
+        if ($row['Clean'] !== $was['Contact']
+            || $row['Contact_Type_ID'] !== (int) $was['Contact_Type_ID']
+            || $row['Preferred'] !== (int) $was['Preferred']) {
             Database::update(CONTACT_TABLE, [
-                'Contact'           => $value,
-                'Contact_Type_ID'   => $typeId,
-                'Preferred'         => $isPreferred,
+                'Contact'           => $row['Clean'],
+                'Contact_Type_ID'   => $row['Contact_Type_ID'],
+                'Preferred'         => $row['Preferred'],
                 'Modification_Date' => nowSql(),
                 'Modified_By'       => Auth::memberId(),
                 'Modified_IP'       => clientIp(),
             ], '`Contact_ID` = ?', [$cid]);
         }
-    }
-
-    // New rows.
-    $newTypes  = (array) ($_POST['new_contact_type'] ?? []);
-    $newValues = (array) ($_POST['new_contact'] ?? []);
-
-    foreach ($newValues as $i => $value) {
-        $value = trim((string) $value);
-        if ($value === '') {
-            continue;
-        }
-        $typeId = (int) ($newTypes[$i] ?? 0);
-        if (!in_array($typeId, $validTypes, true)) {
-            continue;
-        }
-        Database::insert(CONTACT_TABLE, [
-            'Member_ID'       => $memberId,
-            'Contact_Type_ID' => $typeId,
-            'Contact'         => $value,
-            'Preferred'       => 0,
-            'Creation_Date'   => nowSql(),
-            'Created_By'      => Auth::memberId(),
-            'Created_IP'      => clientIp(),
-        ]);
     }
 
     enforceOnePreferredPerKind($memberId);
@@ -424,14 +517,28 @@ function lockedOutUntil(?array $member): ?int
 // ===========================================================================
 // Gather what the form needs
 // ===========================================================================
-$contacts = $isNew ? [] : Database::fetchAll(
-    'SELECT c.*, t.`Description`, t.`Kind`, t.`Multiline`
-       FROM `' . CONTACT_TABLE . '` c
-       JOIN `' . CONTACT_TYPE_TABLE . '` t ON t.`Contact_Type_ID` = c.`Contact_Type_ID`
-      WHERE c.`Member_ID` = ?
-      ORDER BY t.`Sort_Order`, c.`Preferred` DESC, c.`Sort_Order`, c.`Contact_ID`',
-    [$id]
-);
+
+// Normally the contact rows come from the database.  After a rejected save
+// they come back from what was posted instead, complete with the complaint
+// against each one, so the editor sees their own typing with the problem
+// marked rather than having their work silently reverted.
+if ($errors && isset($contactRows)) {
+    $contacts = array_values(array_filter($contactRows, fn($r) => $r['Contact_ID'] !== null));
+    $pending  = array_values(array_filter($contactRows, fn($r) => $r['Contact_ID'] === null));
+} else {
+    $pending  = [];
+    $contacts = $isNew ? [] : Database::fetchAll(
+        'SELECT c.*, t.`Description`, t.`Kind`, t.`Multiline`
+           FROM `' . CONTACT_TABLE . '` c
+           JOIN `' . CONTACT_TYPE_TABLE . '` t ON t.`Contact_Type_ID` = c.`Contact_Type_ID`
+          WHERE c.`Member_ID` = ?
+          ORDER BY t.`Sort_Order`, c.`Preferred` DESC, c.`Sort_Order`, c.`Contact_ID`',
+        [$id]
+    );
+}
+
+// Always offer three blank Add rows beyond anything already pending.
+$addRows = array_pad($pending, count($pending) + 3, null);
 
 $memberGroupIds = $isNew ? [] : array_map('intval', Database::fetchList(
     'SELECT `Group_ID` FROM `' . MEMBER_GROUP_TABLE . '` WHERE `Member_ID` = ?', [$id]
@@ -516,8 +623,13 @@ Page::top($isNew ? 'Add a member' : $title, '');
         </thead>
         <tbody>
         <?php foreach ($contacts as $c): ?>
-          <?php $cid = (int) $c['Contact_ID']; ?>
-          <tr>
+          <?php
+            $cid  = (int) $c['Contact_ID'];
+            $kind = (string) ($c['Kind'] ?? 'other');
+            $val  = (string) $c['Contact'];
+            $err  = $c['Error'] ?? null;
+          ?>
+          <tr<?= $err ? ' class="row-error"' : '' ?>>
             <td>
               <select name="contact_type[<?= $cid ?>]">
                 <?php foreach ($contactTypes as $t): ?>
@@ -529,10 +641,16 @@ Page::top($isNew ? 'Add a member' : $title, '');
               </select>
             </td>
             <td>
-              <?php if ((int) $c['Multiline'] === 1): ?>
-                <textarea name="contact[<?= $cid ?>]" rows="3"><?= he($c['Contact']) ?></textarea>
+              <?php if ((int) ($c['Multiline'] ?? 0) === 1): ?>
+                <textarea name="contact[<?= $cid ?>]" rows="3"><?= he($val) ?></textarea>
               <?php else: ?>
-                <input type="text" name="contact[<?= $cid ?>]" value="<?= he($c['Contact']) ?>">
+                <input type="<?= he(Contacts::inputType($kind, $val)) ?>"
+                       name="contact[<?= $cid ?>]" value="<?= he($val) ?>">
+              <?php endif; ?>
+              <?php if ($err): ?>
+                <span class="field-error">This <?= he($err) ?>.</span>
+              <?php elseif ($kind === 'date' && $val !== ''): ?>
+                <span class="hint"><?= he(Contacts::display($kind, $val)) ?></span>
               <?php endif; ?>
             </td>
             <td class="tick">
@@ -542,6 +660,7 @@ Page::top($isNew ? 'Add a member' : $title, '');
             </td>
             <td class="tick">
               <input type="checkbox" name="remove_contact[<?= $cid ?>]" value="1"
+                     <?= !empty($c['Delete']) ? ' checked' : '' ?>
                      title="Delete this contact detail">
             </td>
           </tr>
@@ -561,19 +680,34 @@ Page::top($isNew ? 'Add a member' : $title, '');
         <tr><th>Add</th><th>Detail</th></tr>
       </thead>
       <tbody>
-      <?php for ($i = 0; $i < 3; $i++): ?>
-        <tr>
+      <?php foreach ($addRows as $i => $pendingRow): ?>
+        <?php
+          $pKind = $pendingRow ? (string) $pendingRow['Kind'] : '';
+          $pVal  = $pendingRow ? (string) $pendingRow['Contact'] : '';
+          $pErr  = $pendingRow['Error'] ?? null;
+          $pType = $pendingRow ? (int) $pendingRow['Contact_Type_ID'] : 0;
+        ?>
+        <tr<?= $pErr ? ' class="row-error"' : '' ?>>
           <td>
             <select name="new_contact_type[<?= $i ?>]">
               <?php foreach ($contactTypes as $t): ?>
-                <option value="<?= (int) $t['Contact_Type_ID'] ?>"><?= he($t['Description']) ?></option>
+                <option value="<?= (int) $t['Contact_Type_ID'] ?>"
+                  <?= (int) $t['Contact_Type_ID'] === $pType ? ' selected' : '' ?>>
+                  <?= he($t['Description']) ?>
+                </option>
               <?php endforeach; ?>
             </select>
           </td>
-          <td><input type="text" name="new_contact[<?= $i ?>]" value=""
-                     placeholder="Leave blank if not needed"></td>
+          <td>
+            <input type="<?= he($pKind !== '' ? Contacts::inputType($pKind, $pVal) : 'text') ?>"
+                   name="new_contact[<?= $i ?>]" value="<?= he($pVal) ?>"
+                   placeholder="Leave blank if not needed">
+            <?php if ($pErr): ?>
+              <span class="field-error">This <?= he($pErr) ?>.</span>
+            <?php endif; ?>
+          </td>
         </tr>
-      <?php endfor; ?>
+      <?php endforeach; ?>
       </tbody>
     </table>
   </fieldset>
