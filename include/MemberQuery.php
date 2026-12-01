@@ -37,6 +37,70 @@ class MemberQuery
     }
 
 
+    /**
+     * The group ids asked for, from the request.
+     *
+     * Accepts group[]=5&group[]=7 and also a bare group=5, so that links and
+     * bookmarks made before several groups could be chosen still work.  Ids
+     * that no longer exist are dropped, which keeps the tick boxes, the
+     * description and the query agreeing with each other after a group has
+     * been deleted.
+     */
+    public static function groupIds(): array
+    {
+        $raw = $_GET['group'] ?? $_POST['group'] ?? null;
+        if ($raw === null || $raw === '' || $raw === []) {
+            return [];
+        }
+
+        $wanted = [];
+        foreach (is_array($raw) ? $raw : [$raw] as $value) {
+            if (is_scalar($value) && preg_match('/^\d+$/', (string) $value)) {
+                $wanted[] = (int) $value;
+            }
+        }
+        if (!$wanted) {
+            return [];
+        }
+        $wanted = array_values(array_unique($wanted));
+
+        $real = array_map('intval', Database::fetchList(
+            'SELECT `Group_ID` FROM `' . GROUP_TABLE . '`
+              WHERE `Group_ID` IN (' . implode(', ', array_fill(0, count($wanted), '?')) . ')',
+            $wanted
+        ));
+
+        return array_values(array_intersect($wanted, $real));
+    }
+
+
+    /** Whether the chosen groups are combined with or or and. */
+    public static function groupMatch(string $value = ''): string
+    {
+        if ($value === '') {
+            $value = is_string($_GET['groupmatch'] ?? null) ? $_GET['groupmatch']
+                   : (string) ($_POST['groupmatch'] ?? '');
+        }
+        return $value === 'all' ? 'all' : 'any';
+    }
+
+
+    /**
+     * The selection as query-string parameters, for carrying it from the
+     * member list to the label printer and the email list.
+     */
+    public static function selectionParams(string $query, array $groupIds,
+                                            string $status, string $groupMatch = 'any'): array
+    {
+        $params = [];
+        if ($query !== '')   { $params['q'] = $query; }
+        if ($groupIds)       { $params['group'] = $groupIds; }
+        if (count($groupIds) > 1 && $groupMatch === 'all') { $params['groupmatch'] = 'all'; }
+        if ($status !== 'current') { $params['status'] = $status; }
+        return $params;
+    }
+
+
     /** Clean up a sort order from the query string. */
     public static function sort(string $sort, string $default = 'name'): string
     {
@@ -53,7 +117,8 @@ class MemberQuery
      * finds the Smith who lives in Kew.  Words are ANDed; a word matching a
      * different field from its neighbour is fine.
      */
-    public static function where(string $query, ?int $groupId, string $status, array &$params): string
+    public static function where(string $query, array $groupIds, string $status,
+                                 array &$params, string $groupMatch = 'any'): string
     {
         $where  = ['1'];
         $params = [];
@@ -64,10 +129,27 @@ class MemberQuery
             $where[] = 'm.`Date_Left` IS NOT NULL';
         }
 
-        if ($groupId !== null) {
-            $where[] = 'EXISTS (SELECT 1 FROM `' . MEMBER_GROUP_TABLE . '` mg
-                                 WHERE mg.`Member_ID` = m.`Member_ID` AND mg.`Group_ID` = ?)';
-            $params[] = $groupId;
+        if ($groupIds) {
+            if ($groupMatch === 'all') {
+                // In every one of them: one EXISTS each, ANDed together.
+                foreach ($groupIds as $gid) {
+                    $where[] = 'EXISTS (SELECT 1 FROM `' . MEMBER_GROUP_TABLE . '` mg
+                                         WHERE mg.`Member_ID` = m.`Member_ID`
+                                           AND mg.`Group_ID` = ?)';
+                    $params[] = $gid;
+                }
+            } else {
+                // In any of them.  One EXISTS with an IN list rather than a
+                // join, so a member in three of the chosen groups still yields
+                // one row instead of three.
+                $holes = implode(', ', array_fill(0, count($groupIds), '?'));
+                $where[] = 'EXISTS (SELECT 1 FROM `' . MEMBER_GROUP_TABLE . '` mg
+                                     WHERE mg.`Member_ID` = m.`Member_ID`
+                                       AND mg.`Group_ID` IN (' . $holes . '))';
+                foreach ($groupIds as $gid) {
+                    $params[] = $gid;
+                }
+            }
         }
 
         foreach (preg_split('/\s+/', $query, -1, PREG_SPLIT_NO_EMPTY) as $word) {
@@ -88,7 +170,8 @@ class MemberQuery
      * A one-line description of the current selection, for page headings and
      * the label sheet's title.
      */
-    public static function describe(string $query, ?int $groupId, string $status): string
+    public static function describe(string $query, array $groupIds, string $status,
+                                     string $groupMatch = 'any'): string
     {
         $parts = [];
 
@@ -98,12 +181,19 @@ class MemberQuery
             default => 'current members',
         };
 
-        if ($groupId !== null) {
-            $name = Database::fetchColumn(
-                'SELECT `Name` FROM `' . GROUP_TABLE . '` WHERE `Group_ID` = ?', [$groupId]
+        if ($groupIds) {
+            $names = Database::fetchList(
+                'SELECT `Name` FROM `' . GROUP_TABLE . '`
+                  WHERE `Group_ID` IN (' . implode(', ', array_fill(0, count($groupIds), '?')) . ')
+                  ORDER BY `Sort_Order`, `Name`',
+                $groupIds
             );
-            if ($name !== null) {
-                $parts[] = 'in ' . $name;
+            if ($names) {
+                // "in Volunteer or Newsletter contributor" reads as the filter
+                // actually behaves, which matters on a label sheet heading.
+                $last = array_pop($names);
+                $joiner = $groupMatch === 'all' ? ' and ' : ' or ';
+                $parts[] = 'in ' . ($names ? implode(', ', $names) . $joiner . $last : $last);
             }
         }
 

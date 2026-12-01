@@ -18,6 +18,7 @@
   --ok-bg:     #e6f3e8;  --ok-ink:   #205c2c;  --ok-line:   #b7ddbf;
   --warn-bg:   #fdf3dd;  --warn-ink: #7a5405;  --warn-line: #ecd79c;
   --err-bg:    #fbeaea;  --err-ink:  #8d2525;  --err-line:  #e9bcbc;
+  color-scheme: light dark;
   --radius:    7px;
 
   /* Width of the page frame.  body.wide overrides it for table pages, which
@@ -155,8 +156,11 @@ label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 0.2r
 label input[type="checkbox"] { margin-right: 0.4rem; }
 .groups-list label, .tick label { font-weight: 400; }
 
-input[type="text"], input[type="search"], input[type="password"],
-input[type="date"], input[type="email"], select, textarea {
+/* Every text-like input, named by exclusion rather than enumeration: a new
+   type (tel, url, number) would otherwise arrive unstyled and show as
+   black-on-white in dark mode. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="file"]):not([type="hidden"]),
+select, textarea {
   width: 100%;
   padding: 0.5rem 0.6rem;
   font: inherit;
@@ -219,10 +223,6 @@ legend { font-weight: 600; padding: 0 0.4rem; }
 .actions { margin-top: 1.25rem; }
 
 .filters {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr auto;
-  gap: 0 1rem;
-  align-items: end;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -230,6 +230,52 @@ legend { font-weight: 600; padding: 0 0.4rem; }
   margin-bottom: 1.25rem;
 }
 .filters p { margin: 0; }
+
+.filter-line {
+  display: grid;
+  grid-template-columns: 2fr 1fr auto;
+  gap: 0 1rem;
+  align-items: end;
+}
+.filter-go { white-space: nowrap; }
+
+/* Groups are tick boxes rather than a dropdown, so that several can be chosen
+   at once — weekday and weekend volunteers together, say. */
+.filter-groups {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  margin: 0.9rem 0 0;
+  padding: 0.7rem 0 0;
+}
+.filter-groups legend {
+  padding: 0;
+  font-size: 0.9rem;
+  float: left;            /* keeps the legend in the flow above the ticks */
+  width: 100%;
+  margin-bottom: 0.4rem;
+}
+.filter-groups .hint { margin-top: 0.45rem; }
+
+.inline-select {
+  width: auto;
+  display: inline-block;
+  padding: 0.1rem 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.group-ticks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.25rem;
+  clear: both;
+}
+.group-ticks label { font-weight: 400; margin: 0; white-space: nowrap; }
 
 .visually-hidden {
   position: absolute; width: 1px; height: 1px;
@@ -325,8 +371,8 @@ tbody tr:last-child td { border-bottom: 0; }
 /* ---- narrow screens ------------------------------------------------------ */
 
 @media (max-width: 40rem) {
-  .grid-2, .filters { grid-template-columns: 1fr; gap: 0; }
-  .filters p { margin-bottom: 0.75rem; }
+  .grid-2, .filter-line { grid-template-columns: 1fr; gap: 0; }
+  .filter-line p { margin-bottom: 0.75rem; }
   .facts { grid-template-columns: 1fr; }
   .facts dd { margin-bottom: 0.5rem; }
 
@@ -351,8 +397,49 @@ tbody tr:last-child td { border-bottom: 0; }
   font-weight: 600;
 }
 tr.row-error td { background: var(--err-bg); }
-tr.row-error input[type="text"], tr.row-error input[type="email"],
-tr.row-error input[type="tel"],  tr.row-error input[type="url"],
-tr.row-error input[type="date"], tr.row-error textarea {
+tr.row-error input:not([type="checkbox"]):not([type="radio"]), tr.row-error textarea {
   border-color: var(--err-line);
+}
+
+/* ---- email list ---------------------------------------------------------- */
+
+.batch h2 { font-size: 1rem; }
+.batch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 0.75rem;
+}
+.batch-actions .hint { display: inline; margin: 0; }
+
+.button.plain {
+  background: var(--surface);
+  color: var(--accent);
+  border-color: var(--line);
+  font-weight: 400;
+}
+button.copied {
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+  border-color: var(--ok-line);
+}
+
+/* The addresses themselves: monospace so a typo stands out, wrapping so a
+   long batch stays on screen, and selectable in one go for copying by hand
+   if the clipboard button is unavailable. */
+pre.addresses {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 24rem;
+  overflow: auto;
+  user-select: all;
 }

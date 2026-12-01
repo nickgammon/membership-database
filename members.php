@@ -8,7 +8,8 @@ require_once __DIR__ . '/include/MemberQuery.php';
 Auth::requireLogin();
 
 $query    = getStr('q');
-$groupId  = reqInt('group');
+$groupIds = MemberQuery::groupIds();
+$groupMatch = MemberQuery::groupMatch();
 $status   = getStr('status', 'current');
 $sort     = getStr('sort', 'name');
 $page     = max(1, reqInt('page') ?? 1);
@@ -26,7 +27,7 @@ $allGroups = Database::fetchAll(
 // printer selects exactly the same people (include/MemberQuery.php).
 // ---------------------------------------------------------------------------
 $params   = [];
-$whereSql = MemberQuery::where($query, $groupId, $status, $params);
+$whereSql = MemberQuery::where($query, $groupIds, $status, $params, $groupMatch);
 
 $total = (int) Database::fetchColumn(
     'SELECT COUNT(*) FROM `' . MEMBER_TABLE . '` m WHERE ' . $whereSql, $params
@@ -95,14 +96,15 @@ if ($members) {
 function listUrl(array $changes = []): string
 {
     $params = array_merge([
-        'q'      => getStr('q'),
-        'group'  => reqInt('group'),
-        'status' => getStr('status', 'current'),
-        'sort'   => getStr('sort', 'name'),
-        'page'   => reqInt('page'),
+        'q'          => getStr('q'),
+        'group'      => MemberQuery::groupIds(),
+        'groupmatch' => MemberQuery::groupMatch() === 'all' ? 'all' : null,
+        'status'     => getStr('status', 'current'),
+        'sort'       => getStr('sort', 'name'),
+        'page'       => reqInt('page'),
     ], $changes);
 
-    $params = array_filter($params, fn($v) => $v !== null && $v !== '' && $v !== 0);
+    $params = array_filter($params, fn($v) => $v !== null && $v !== '' && $v !== 0 && $v !== []);
     return 'members.php' . ($params ? '?' . http_build_query($params) : '');
 }
 
@@ -117,44 +119,65 @@ Page::top('Members', '', 'wide');
 </div>
 
 <form method="get" action="members.php" class="filters">
-  <p class="search-field">
-    <label for="q" class="visually-hidden">Search</label>
-    <input type="search" id="q" name="q" value="<?= he($query) ?>"
-           placeholder="Name, organisation, email, phone, address&hellip;" autofocus>
-  </p>
+  <div class="filter-line">
+    <p class="search-field">
+      <label for="q" class="visually-hidden">Search</label>
+      <input type="search" id="q" name="q" value="<?= he($query) ?>"
+             placeholder="Name, organisation, email, phone, address&hellip;" autofocus>
+    </p>
 
-  <p>
-    <label for="group">Group</label>
-    <select id="group" name="group">
-      <option value="">Any group</option>
-      <?php foreach ($allGroups as $g): ?>
-        <option value="<?= (int) $g['Group_ID'] ?>"
-          <?= $groupId === (int) $g['Group_ID'] ? ' selected' : '' ?>><?= he($g['Name']) ?></option>
-      <?php endforeach; ?>
-    </select>
-  </p>
+    <p>
+      <label for="status">Showing</label>
+      <select id="status" name="status">
+        <option value="current"<?= $status === 'current' ? ' selected' : '' ?>>Current members</option>
+        <option value="left"<?= $status === 'left' ? ' selected' : '' ?>>Members who have left</option>
+        <option value="all"<?= $status === 'all' ? ' selected' : '' ?>>Everybody</option>
+      </select>
+    </p>
 
-  <p>
-    <label for="status">Showing</label>
-    <select id="status" name="status">
-      <option value="current"<?= $status === 'current' ? ' selected' : '' ?>>Current members</option>
-      <option value="left"<?= $status === 'left' ? ' selected' : '' ?>>Members who have left</option>
-      <option value="all"<?= $status === 'all' ? ' selected' : '' ?>>Everybody</option>
-    </select>
-  </p>
+    <p class="filter-go">
+      <button type="submit">Search</button>
+      <?php if ($query !== '' || $groupIds || $status !== 'current'): ?>
+        <a class="clear" href="members.php">Clear</a>
+      <?php endif; ?>
+    </p>
+  </div>
 
-  <p>
-    <button type="submit">Search</button>
-    <?php if ($query !== '' || $groupId !== null || $status !== 'current'): ?>
-      <a class="clear" href="members.php">Clear</a>
-    <?php endif; ?>
-  </p>
+  <?php if ($allGroups): ?>
+    <fieldset class="filter-groups">
+      <legend>
+        Groups
+        <?php if (count($allGroups) > 1): ?>
+          &mdash;
+          <select name="groupmatch" class="inline-select">
+            <option value="any"<?= $groupMatch === 'any' ? ' selected' : '' ?>>in any of those ticked</option>
+            <option value="all"<?= $groupMatch === 'all' ? ' selected' : '' ?>>in all of those ticked</option>
+          </select>
+        <?php endif; ?>
+      </legend>
+      <ul class="group-ticks">
+        <?php foreach ($allGroups as $g): ?>
+          <li>
+            <label>
+              <input type="checkbox" name="group[]" value="<?= (int) $g['Group_ID'] ?>"
+                <?= in_array((int) $g['Group_ID'], $groupIds, true) ? ' checked' : '' ?>>
+              <?= he($g['Name']) ?>
+            </label>
+          </li>
+        <?php endforeach; ?>
+      </ul>
+      <span class="hint">
+        Tick none for everybody. Tick several to combine them &mdash; weekday and
+        weekend volunteers together, say.
+      </span>
+    </fieldset>
+  <?php endif; ?>
 </form>
 
 <?php if (!$members): ?>
   <p class="empty">
-    <?= $query !== '' || $groupId !== null
-          ? 'No members match that search.'
+    <?= $query !== '' || $groupIds
+          ? 'No members match that selection.'
           : 'There are no members on the register yet.' ?>
     <a href="member.php?new=1">Add the first one</a>.
   </p>
@@ -228,9 +251,12 @@ Page::top('Members', '', 'wide');
 
 <p class="actions">
   <a class="button" href="member.php?new=1">Add a member</a>
-  <a class="button" href="<?= he('labels.php?' . http_build_query(array_filter([
-        'q' => $query, 'group' => $groupId, 'status' => $status,
-    ], fn($v) => $v !== null && $v !== ''))) ?>">Print labels for this selection</a>
+  <?php $selection = http_build_query(
+      MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch)); ?>
+  <a class="button" href="<?= he('emails.php' . ($selection ? '?' . $selection : '')) ?>">
+    Email list for this selection</a>
+  <a class="button" href="<?= he('labels.php' . ($selection ? '?' . $selection : '')) ?>">
+    Print labels for this selection</a>
 </p>
 <?php
 Page::bottom();

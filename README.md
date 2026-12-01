@@ -16,6 +16,7 @@ no JavaScript beyond two `confirm()` prompts.
 - Groups (Administrator, Secretary, Treasurer, Newsletter contributor,
   Volunteer), used both for mailing lists and for deciding who may log in.
 - Staying logged in on several machines at once, each revocable separately.
+- Email lists, de-duplicated and split into batches your mail provider will accept.
 - Address labels onto any label stationery, printed by the browser.
 - Groups, contact types and label stationery all maintainable in the browser.
 - Contact values checked as they are entered, according to their kind.
@@ -105,12 +106,50 @@ Everything in one form is checked before anything is written, so one mistyped
 address does not discard the good phone number entered beside it. The form
 comes back showing exactly what was typed, with the offending row marked.
 
-## Labels
+## Choosing who
 
-`labels.php` prints address labels for **whatever selection is on the member
-list**. Search or filter there, press *Print labels for this selection*, and
-the same people come through — `include/MemberQuery.php` owns the meaning of
-the filters so the two pages cannot drift apart.
+Both output pages — the email list and the label printer — work on **whatever
+selection is on the member list**. Search or filter there, then press *Email
+list for this selection* or *Print labels for this selection*.
+`include/MemberQuery.php` owns what the filters mean, so the list and the two
+outputs cannot disagree about who is included.
+
+Groups are tick boxes, not a dropdown, so several can be chosen at once, and a
+dropdown beside them says whether to take members in **any** of the ticked
+groups or in **all** of them. "Weekday volunteers or weekend volunteers" is the
+first; "volunteers who are also on the committee" is the second. Any-of is one
+`EXISTS` with an `IN` list rather than a join, so a member in three of the
+chosen groups still appears once.
+
+A bare `group=5` in a URL is still understood, so older links and bookmarks
+keep working. Group ids that no longer exist are dropped, which keeps the tick
+boxes, the heading and the query agreeing after a group has been deleted.
+
+## Email lists
+
+`emails.php` shows the addresses ready to paste into the **BCC** field.
+
+Addresses are **de-duplicated case-insensitively**, because two members in one
+household often share one — and the page says which members shared it, so the
+count being lower than the number of members is explained rather than
+mysterious. Members with no address at all are named, with a link to print
+labels for them instead.
+
+Lists are shown in **batches**, because mail providers cap how many recipients
+you may send to in an hour. All the batches are shown at once: send one, wait
+for the limit to clear, come back for the next. The size comes from
+`email_batch_size` in the configuration file (90 by default) — lower it if mail
+starts being deferred.
+
+Each batch has a Copy button, and an *Open in your mail program* link when the
+`mailto:` URL is short enough to be safe — long ones are omitted rather than
+offered, because browsers truncate them silently and would drop recipients.
+
+Options: the preferred address each or every address they have; comma or
+semicolon separators (Outlook wants semicolons); and names included as
+`"Marjorie Haldane" <m@example.com>` or bare addresses.
+
+## Labels
 
 The geometry of each kind of label sheet is a row in `esa_label`, every
 measurement in millimetres, seeded with the common Avery A4 stationery.
@@ -143,6 +182,7 @@ index.php         front door: member list, or login
 login.php         log in            logout.php    log out (POST only)
 members.php       list, search and filter
 member.php        view / add / edit one member, their contacts and groups
+emails.php        email addresses for the current selection, in batches
 labels.php        print address labels for the current selection
 setup.php         hub for the three reference-data pages below
 groups.php        add / rename / delete groups
@@ -151,7 +191,8 @@ label_setup.php   the geometry of each kind of label sheet
 account.php       own password, and the browsers you are signed in on
 include/          bootstrap, Database, Auth, ErrorHandler, Page, utils,
                   MemberQuery (what the list filters mean), Labels (sheet
-                  geometry), Contacts (checking values by kind)
+                  geometry), Contacts (checking values by kind),
+                  EmailList (de-duplicating and batching addresses)
 schema/           the SQL, with {PREFIX} placeholders
 bin/              command-line tools (see below)
 config-sample/    templates to copy outside the web root

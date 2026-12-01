@@ -55,6 +55,12 @@ return [
 
     'page_size' => 50,           // members per page in the list
 
+    // Email lists are shown in batches of this many addresses, because mail
+    // providers cap how many recipients you may send to in an hour. Gmail and
+    // most cPanel hosts sit somewhere between 100 and 500 a day; 90 at a time
+    // is a safe default. Lower it if mail starts being deferred.
+    'email_batch_size' => 90,
+
     // Set true only if the site really is behind a reverse proxy, otherwise a
     // visitor could forge their own address in the audit trail.
     'trust_proxy' => false,

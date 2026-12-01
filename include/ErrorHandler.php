@@ -119,13 +119,24 @@ class ErrorHandler
            , '<meta name="viewport" content="width=device-width, initial-scale=1">'
            , '<title>Error</title>'
            , '<style>'
+           // Base rules first, the dark-mode overrides last.  Getting that
+           // order wrong is how this page ended up showing light-grey text on
+           // a near-white box: the override and the base rule have the same
+           // specificity, so whichever comes later wins.  Both colour and
+           // background are stated in each mode rather than left to inherit,
+           // so neither can be half-applied again.
            , 'body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:2rem;'
-           , 'background:#fff;color:#222}'
-           , '@media (prefers-color-scheme:dark){body{background:#17181a;color:#e6e6e6}'
-           , 'pre{background:#0e0f10;border-color:#333}}'
-           , 'main{max-width:46rem;margin:0 auto}h1{font-size:1.4rem}'
-           , 'pre{overflow:auto;padding:1rem;background:#f5f5f5;border:1px solid #ddd;'
-           , 'border-radius:6px;font-size:13px;white-space:pre-wrap}'
+           , 'background:#fff;color:#1d1f21}'
+           , 'main{max-width:46rem;margin:0 auto}'
+           , 'h1{font-size:1.4rem;margin:0 0 .75rem}'
+           , 'pre{overflow:auto;padding:1rem;background:#f5f5f5;color:#1d1f21;'
+           , 'border:1px solid #ddd;border-radius:6px;font-size:13px;white-space:pre-wrap}'
+           , 'a{color:#8a4b2a}'
+           , '@media (prefers-color-scheme:dark){'
+           , 'body{background:#17181a;color:#e7e6e3}'
+           , 'pre{background:#0e0f10;color:#e7e6e3;border-color:#34373b}'
+           , 'a{color:#d08b5f}'
+           , '}'
            , '</style></head><body><main><h1>', htmlspecialchars($heading, ENT_QUOTES | ENT_HTML5), '</h1>'
            , '<p>The page could not be completed. Nothing you were doing has been saved.</p>'
            , $contact, $detailHtml
