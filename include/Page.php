@@ -13,8 +13,13 @@ class Page
     /**
      * Open a page.  $title is the browser tab title and the main heading;
      * pass $heading separately when they should differ.
+     *
+     * $bodyClass goes on the <body> element.  "wide" widens the whole frame,
+     * header and footer included, for pages showing a table rather than a
+     * form; the stylesheet does it by overriding one custom property, so the
+     * header stays aligned with the content.
      */
-    public static function top(string $title, ?string $heading = null): void
+    public static function top(string $title, ?string $heading = null, string $bodyClass = ''): void
     {
         self::$opened = true;
 
@@ -30,8 +35,9 @@ class Page
         echo '<meta charset="utf-8">', "\n";
         echo '<meta name="viewport" content="width=device-width, initial-scale=1">', "\n";
         echo '<title>', he($title), ' — ', he($short !== '' ? $short : $society), '</title>', "\n";
-        echo '<link rel="stylesheet" href="esa.css?v=1">', "\n";
-        echo "</head>\n<body>\n";
+        echo '<link rel="stylesheet" href="esa.css?v=2">', "\n";
+        echo "</head>\n";
+        echo '<body', $bodyClass !== '' ? ' class="' . he($bodyClass) . '"' : '', ">\n";
 
         echo '<header class="site">', "\n";
         echo '  <div class="site-inner">', "\n";

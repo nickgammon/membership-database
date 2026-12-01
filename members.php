@@ -123,7 +123,7 @@ function listUrl(array $changes = []): string
     return 'members.php' . ($params ? '?' . http_build_query($params) : '');
 }
 
-Page::top('Members', '');
+Page::top('Members', '', 'wide');
 ?>
 <div class="page-head">
   <h1>Members</h1>
@@ -212,11 +212,11 @@ Page::top('Members', '');
         <td><?php if ($m['Email']): ?>
               <a href="mailto:<?= he($m['Email']) ?>"><?= he($m['Email']) ?></a>
             <?php endif; ?></td>
-        <td><?= he((string) $m['Phone']) ?></td>
+        <td class="phone"><?= he((string) $m['Phone']) ?></td>
         <td class="groups"><?= he(implode(', ', $groupsByMember[$id] ?? [])) ?></td>
-        <td><?= he(showDate($m['Date_Joined'])) ?></td>
+        <td class="date"><?= he(showDate($m['Date_Joined'])) ?></td>
         <?php if ($status !== 'current'): ?>
-          <td><?= he(showDate($m['Date_Left'])) ?></td>
+          <td class="date"><?= he(showDate($m['Date_Left'])) ?></td>
         <?php endif; ?>
       </tr>
     <?php endforeach; ?>

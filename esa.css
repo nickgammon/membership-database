@@ -19,7 +19,13 @@
   --warn-bg:   #fdf3dd;  --warn-ink: #7a5405;  --warn-line: #ecd79c;
   --err-bg:    #fbeaea;  --err-ink:  #8d2525;  --err-line:  #e9bcbc;
   --radius:    7px;
+
+  /* Width of the page frame.  body.wide overrides it for table pages, which
+     need the room; forms read better narrow. */
+  --page-max:  62rem;
 }
+
+body.wide { --page-max: 78rem; }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -68,7 +74,7 @@ footer.site {
 }
 
 .site-inner {
-  max-width: 62rem;
+  max-width: var(--page-max);
   margin: 0 auto;
   padding: 0.85rem 16px;
   display: flex;
@@ -117,7 +123,7 @@ header.site nav a.current { border-bottom-color: var(--accent); font-weight: 600
 }
 
 main {
-  max-width: 62rem;
+  max-width: var(--page-max);
   margin: 0 auto;
   padding: 1.5rem 16px 2rem;
 }
@@ -257,6 +263,7 @@ th a { color: inherit; }
 tbody tr:last-child td { border-bottom: 0; }
 
 .members .member-name { font-weight: 600; text-decoration: none; }
+.members .phone, .members .date { white-space: nowrap; }
 .members .org, .members .groups { display: block; font-size: 0.85rem; color: var(--ink-soft); }
 .members tr.left .member-name { text-decoration: line-through; }
 .sessions .ip { font-variant-numeric: tabular-nums; color: var(--ink-soft); }

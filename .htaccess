@@ -10,7 +10,7 @@ Options -Indexes
     </FilesMatch>
 </IfModule>
 
-RedirectMatch 404 ^/(.*/)?(include|bin|schema)/
+RedirectMatch 404 ^/(.*/)?(include|bin|schema|config-sample)/
 
 <IfModule mod_headers.c>
     Header always set X-Content-Type-Options "nosniff"
