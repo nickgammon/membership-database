@@ -310,7 +310,13 @@ tbody tr:last-child td { border-bottom: 0; }
 
 .members .member-name { font-weight: 600; text-decoration: none; }
 .members .phone, .members .date { white-space: nowrap; }
-.members .org, .members .groups { display: block; font-size: 0.85rem; color: var(--ink-soft); }
+.members .org { display: block; font-size: 0.85rem; color: var(--ink-soft); }
+
+/* The Notes column: groups, skills and interests, one line each, each
+   only when the member has any. */
+.members .member-notes { font-size: 0.85rem; color: var(--ink-soft); line-height: 1.45; }
+.members .member-notes div + div { margin-top: 0.1rem; }
+.members .note-label { font-weight: 600; color: var(--ink); }
 .members tr.left .member-name { text-decoration: line-through; }
 .sessions .ip { font-variant-numeric: tabular-nums; color: var(--ink-soft); }
 .sessions tr.current-session { background: var(--ok-bg); }
@@ -381,7 +387,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .members, .members tbody, .members tr, .members td { display: block; width: 100%; }
   .members tr { border-bottom: 1px solid var(--line); padding: 0.35rem 0; }
   .members td { border: 0; padding: 0.15rem 0.7rem; }
-  .members td:empty { display: none; }
+  .members td:empty, .members .no-notes { display: none; }
 
   .contacts th.tick, .contacts td.tick { width: auto; }
   .site-inner { padding-left: 16px; padding-right: 16px; }

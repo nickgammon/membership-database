@@ -69,6 +69,7 @@ $members = Database::fetchAll(
 // both; the preferred one of each kind comes first.
 $groupsByMember   = [];
 $contactsByMember = [];
+$tagsByMember     = ['interest' => [], 'skill' => []];
 
 if ($members) {
     $ids    = array_column($members, 'Member_ID');
@@ -83,6 +84,11 @@ if ($members) {
         $ids
     ) as $row) {
         $groupsByMember[(int) $row['Member_ID']][] = $row['Name'];
+    }
+
+    // One query each, for the whole page, rather than two per member.
+    foreach (['interest', 'skill'] as $tagKind) {
+        $tagsByMember[$tagKind] = MemberTags::namesForMembers($tagKind, $ids);
     }
 
     foreach (Database::fetchAll(
@@ -253,7 +259,7 @@ Page::top('Members', '', 'wide');
       <th><a href="<?= he(listUrl(['sort' => 'name', 'page' => null])) ?>">Name</a></th>
       <th>Email</th>
       <th>Phone</th>
-      <th>Groups</th>
+      <th>Notes</th>
       <th><a href="<?= he(listUrl(['sort' => 'joined', 'page' => null])) ?>">Joined</a></th>
       <?php if ($status !== 'current'): ?>
         <th><a href="<?= he(listUrl(['sort' => 'left', 'page' => null])) ?>">Left</a></th>
@@ -289,7 +295,24 @@ Page::top('Members', '', 'wide');
             <div><?= he($phone) ?></div>
           <?php endforeach; ?>
         </td>
-        <td class="groups"><?= he(implode(', ', $groupsByMember[$id] ?? [])) ?></td>
+        <?php
+          // Built first, so the cell can be marked empty: on a narrow screen
+          // the list becomes stacked cards and a blank line would show as a
+          // gap.  The template cannot leave the cell truly empty, because the
+          // whitespace between PHP tags counts as content to :empty.
+          $noteLines = [];
+          foreach ([
+              'Groups'    => $groupsByMember[$id] ?? [],
+              'Skills'    => $tagsByMember['skill'][$id] ?? [],
+              'Interests' => $tagsByMember['interest'][$id] ?? [],
+          ] as $caption => $values) {
+              if ($values) {
+                  $noteLines[] = '<div><span class="note-label">' . he($caption) . ':</span> '
+                               . he(implode(', ', $values)) . '</div>';
+              }
+          }
+        ?>
+        <td class="member-notes<?= $noteLines ? '' : ' no-notes' ?>"><?= implode('', $noteLines) ?></td>
         <td class="date"><?= he(showDate($m['Date_Joined'])) ?></td>
         <?php if ($status !== 'current'): ?>
           <td class="date"><?= he(showDate($m['Date_Left'])) ?></td>
