@@ -44,6 +44,11 @@ Apache's log is the other half of the picture:
 grep -icE "php (warning|notice|fatal)" /var/log/apache2/error.log
 ```
 
+**Editing `esa.css` means bumping the `?v=` on the `<link>` in `Page::top()`.** It is a plain
+query-string cache-buster, currently `v=14`. Forget it and the change is invisible to anybody
+whose browser already has the file, including the person who asked for it, which looks exactly
+like the edit not working.
+
 ### Command-line tools
 
 ```bash
@@ -51,6 +56,7 @@ php bin/install_schema.php     # create or update the tables; safe to re-run
 php bin/make_admin.php <given> <family> <username> [email]
 php bin/make_admin.php --member=12 <username>     # a login for an existing member
 php bin/demo_data.php          # seven invented members, refuses if >5 already exist
+php bin/demo_data.php --force  # add them anyway
 ```
 
 `install_schema.php` applies every `schema/*.sql` in name order, substituting the configured table
@@ -108,23 +114,29 @@ Never instantiated.
 | Class | Purpose |
 |---|---|
 | `Database` | PDO wrapper: `fetchOne`, `fetchAll`, `fetchColumn`, `fetchList`, `fetchPairs`, `execute`, `insert`, `update`, `count`, `exists`, `transaction` |
-| `Auth` | Login, lockout, per-browser sessions, group eligibility, audit log |
+| `Auth` | Login, lockout, per-browser sessions, group eligibility, audit log, password tidying and hashing |
 | `ErrorHandler` | Promotes warnings to exceptions; discards buffered output and renders an error page |
 | `Page` | The chrome: `Page::top()`, `Page::notice()`, `Page::bottom()` |
 | `MemberQuery` | What the member-list filters mean, and the contact kinds |
 | `Contacts` | Checking and tidying contact values by kind |
+| `MemberTags` | Interests and skills, described as data so both are handled by one lot of code |
+| `Membership` | The subscription year: where a payment moves `Paid_Until` to |
+| `Baseline` | What an edit form loaded, so a save writes only what changed |
 | `Labels` | Label-sheet geometry and rendering |
 | `EmailList` | De-duplicating and batching email addresses |
 
 `include/utils.php` holds the loose helpers: `he()`, `hebr()`, `config()`, `redirect()`,
-`csrfField()`, `requireCsrf()`, `setFlash()`, `takeFlash()`, `clientIp()`, `nowSql()`,
-`showDate()`, and the request readers `postStr()`, `getStr()`, `reqInt()`, `postDate()`.
+`csrfToken()`, `csrfField()`, `requireCsrf()`, `setFlash()`, `takeFlash()`, `clientIp()`,
+`nowSql()`, `showDate()`, and the request readers `postStr()`, `getStr()`, `reqInt()`,
+`postDate()`. `postStr()` and `getStr()` trim what they return, which is why a password is read
+straight from `$_POST` and tidied by `Auth::tidyPassword()` instead.
 
 ### Table names
 
 Defined once in `bootstrap.php` from the configured `table_prefix`: `MEMBER_TABLE`,
 `CONTACT_TABLE`, `CONTACT_TYPE_TABLE`, `GROUP_TABLE`, `MEMBER_GROUP_TABLE`, `SESSION_TABLE`,
-`AUDIT_TABLE`, `LABEL_TABLE`. **No SQL anywhere hard-codes a table name** — the prefix exists so
+`AUDIT_TABLE`, `LABEL_TABLE`, `CATEGORY_TABLE`, `INTEREST_TABLE`, `MEMBER_INTEREST_TABLE`,
+`SKILL_TABLE`, `MEMBER_SKILL_TABLE`, `PAYMENT_TABLE`. **No SQL anywhere hard-codes a table name** — the prefix exists so
 two societies can share one database on a hosting plan that rations them. Add a constant here when
 adding a table, and use `{PREFIX}` in the schema file.
 
@@ -133,7 +145,12 @@ adding a table, and use `{PREFIX}` in the schema file.
 Each page owns one job and follows the same shape: `require` bootstrap and what it needs,
 `Auth::requireLogin()`, read and validate the request, handle `POST` by action, then
 `Page::top()` … content … `Page::bottom()`. Pages that both list and edit (`groups.php`,
-`contact_types.php`, `label_setup.php`) handle the list, `exit`, and fall through to the edit form.
+`contact_types.php`, `label_setup.php`, `tags.php`, `member_categories.php`) handle the list,
+`exit`, and fall through to the edit form.
+
+The menu is Members, Add member, Email list, Labels, Summary, Setup, My account, Log out, set in
+`Page::top()`. A new page that the login form may redirect to must also be added to `NEXT_PAGES`
+in `login.php`, which is a whitelist: anything not on it silently becomes the member list.
 
 `Page::top()` takes an optional body class; `wide` widens the whole frame for table pages by
 overriding one custom property, so the header stays aligned with the content.
@@ -170,6 +187,25 @@ per browser is what lets an administrator work from several machines and revoke 
 login-granting group, set their own leaving date, delete their own record, or take the login flag
 off the only group granting them access. Each would take effect on their very next click. Any new
 destructive action needs the same consideration.
+
+### Passwords
+
+`Auth::tidyPassword()` drops leading and trailing whitespace, and it is applied **at both ends** —
+`Auth::hash()` tidies on the way in, `Auth::login()` tidies before verifying — so the two cannot
+disagree. The pages that read a password (`login.php`, `account.php`, `member.php`) and
+`bin/make_admin.php` tidy at the point of reading as well, so the length rule and the
+repeat-to-confirm comparison measure the value that will actually be stored rather than one a
+space longer. A space on the end is invisible and arrives by accident; spaces in the middle are
+kept, because those were meant.
+
+**It is deliberately not `trim()`.** `trim()` works on bytes, so adding the non-breaking space to
+its character list would chop the second byte off a password ending in an accented letter and lock
+that member out. The pattern is UTF-8 aware, with `trim()` as the fallback for input that is not
+valid UTF-8, where there is no character left to damage.
+
+Hashing is `password_hash()` with `PASSWORD_DEFAULT` and no cost tuning. `Auth::passwordProblem()`
+holds the only rules: at least ten characters, and not all one character repeated. Length is what
+helps; composition rules are not worth imposing on a committee.
 
 ## The contact model
 
@@ -215,6 +251,14 @@ each so they cannot drift apart. Any-of is one `EXISTS` with an `IN` list rather
 so a member in three chosen groups still yields one row. A bare `group=5` is still accepted so older links keep working, and ids of deleted groups are
 dropped.
 
+`filterTicks()` sorts its list alphabetically, whatever order the rows come out of the database
+in. Everywhere else — the member's own record, the maintenance pages — keeps the curated
+`Sort_Order`, which puts Administrator, Secretary and Treasurer first. The two orders are both
+right for what they are: assigning a group wants the important ones at the top, searching for one
+wants to find a name by eye. Sorting happens in the one renderer rather than in the three queries,
+so the three lists cannot drift apart. It is `strnatcasecmp`, not `Collator`: `intl` is not among
+the extensions the live host promises.
+
 Reachability is two independent filters, `email=yes|no` and `post=yes|no`,
 each a dropdown on the member list. `post` is defined with the same
 "present and not just whitespace" test the label printer uses, via the one
@@ -248,6 +292,31 @@ they had nothing to do with. `bin/make_admin.php` did exactly that.
 **A save writes only the columns the editor actually changed**, and stamps
 `Modification_Date` only if something really changed. Saving a form nobody
 altered used to bump the stamp and claim an amendment that never happened.
+
+## Appearance
+
+Light and dark come from CSS custom properties, and each member's choice lives in
+`esa_member.Theme` — `light`, `dark`, or NULL for follow-the-device. `Auth::theme()` returns only
+values it recognises, and `Page::top()` writes it as `data-theme` on `<html>`, so the page paints
+in the right colours first time. **Do not move this to JavaScript**: a preference read after the
+page has painted gives a visible flash of the wrong theme.
+
+**The dark palette is named once**, as `--dark-*` tokens, with two short rules re-pointing the
+tokens — one inside `@media (prefers-color-scheme: dark)` guarded by `:not([data-theme="light"])`,
+one on `[data-theme="dark"]`. Writing the colours out twice is how light and dark drift apart, and
+this stylesheet has already been bitten by exactly that: the error page's `pre` had a dark
+override above the light base rule of equal specificity, so the later one won and the "something
+went wrong" message came out grey on white. Base rules first, override last, and state both colour
+and background in each.
+
+Set `color-scheme` wherever a theme is chosen, or date pickers, scrollbars and spin buttons keep
+the other theme's look. For the same reason form controls are matched **by exclusion** —
+`input:not([type="checkbox"]):not([type="radio"])…` — rather than by listing the types that want
+styling: that list missed `tel`, `url` and `number`, and a phone field came out black on white in
+dark mode.
+
+The login page and the error page follow the device, having no member to ask. The error page in
+particular can run before the database is reachable.
 
 ## The summary page
 
