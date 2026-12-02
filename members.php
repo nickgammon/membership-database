@@ -202,6 +202,14 @@ Page::top('Members', '', 'wide');
       if (!$items) {
           return;
       }
+
+      // Alphabetical here, whatever order the list is kept in elsewhere.  On
+      // the member's own record the curated Sort_Order is the useful one —
+      // Secretary and Treasurer near the top — but somebody searching has a
+      // name in mind and wants to find it by eye.  strnatcasecmp rather than
+      // Collator: intl is not among the extensions the live host promises.
+      usort($items, fn(array $a, array $b): int
+          => strnatcasecmp((string) $a['Name'], (string) $b['Name']));
       ?>
       <fieldset class="filter-groups">
         <legend>
