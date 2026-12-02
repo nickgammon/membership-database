@@ -10,6 +10,7 @@
  * while fixing a phone number.
  */
 require_once __DIR__ . '/include/bootstrap.php';
+require_once __DIR__ . '/include/MemberTags.php';
 
 Auth::requireLogin();
 
@@ -22,6 +23,11 @@ $contactTypes = Database::fetchAll(
 $allGroups = Database::fetchAll(
     'SELECT * FROM `' . GROUP_TABLE . '` ORDER BY `Sort_Order`, `Name`'
 );
+$allCategories = Database::fetchAll(
+    'SELECT * FROM `' . CATEGORY_TABLE . '` ORDER BY `Sort_Order`, `Name`'
+);
+$allInterests  = MemberTags::all('interest');
+$allSkills     = MemberTags::all('skill');
 
 $member = null;
 if (!$isNew) {
@@ -62,6 +68,75 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             setFlash("Deleted {$name}.", 'warn');
             redirect('members.php');
         }
+    }
+
+    // -----------------------------------------------------------------
+    // Record a payment.
+    // -----------------------------------------------------------------
+    if ($action === 'add_payment' && !$isNew) {
+        $paidOn   = postDate('payment_date');
+        $amountIn = postStr('amount');
+        $periodTo = postDate('period_to');
+
+        if ($paidOn === false || $paidOn === null) {
+            $errors[] = 'A payment needs a date. Use the date picker, or YYYY-MM-DD.';
+        }
+        if ($periodTo === false) {
+            $errors[] = 'The period-to date is not a valid date.';
+        }
+        if ($amountIn === '' || !is_numeric($amountIn)) {
+            $errors[] = 'A payment needs an amount. Use a negative amount for a refund.';
+        }
+
+        if (!$errors) {
+            Database::insert(PAYMENT_TABLE, [
+                'Member_ID'     => $id,
+                'Payment_Date'  => $paidOn,
+                'Amount'        => round((float) $amountIn, 2),
+                'Method'        => postStr('method') !== '' ? postStr('method') : null,
+                'Reference'     => postStr('reference') !== '' ? postStr('reference') : null,
+                'Period_To'     => $periodTo,
+                'Notes'         => postStr('payment_notes') !== '' ? postStr('payment_notes') : null,
+                'Creation_Date' => nowSql(),
+                'Created_By'    => Auth::memberId(),
+                'Created_IP'    => clientIp(),
+            ]);
+
+            // Recording a payment that covers a period is also the moment the
+            // member becomes financial to that date, so offer to move it
+            // rather than making the editor remember two steps.
+            if ($periodTo !== null && postStr('advance_paid_until') !== '') {
+                Database::update(MEMBER_TABLE, [
+                    'Paid_Until'        => $periodTo,
+                    'Modification_Date' => nowSql(),
+                    'Modified_By'       => Auth::memberId(),
+                    'Modified_IP'       => clientIp(),
+                ], '`Member_ID` = ?', [$id]);
+            }
+
+            Auth::audit('payment_added', sprintf('Member %d: %s on %s', $id, $amountIn, $paidOn));
+            setFlash('Payment recorded.');
+            redirect('member.php?id=' . $id);
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Remove a payment recorded in error.
+    // -----------------------------------------------------------------
+    if ($action === 'delete_payment' && !$isNew) {
+        $paymentId = reqInt('payment_id');
+        if ($paymentId !== null) {
+            // Scoped to this member, so an id from elsewhere cannot be used.
+            $n = Database::execute(
+                'DELETE FROM `' . PAYMENT_TABLE . '` WHERE `Payment_ID` = ? AND `Member_ID` = ?',
+                [$paymentId, $id]
+            );
+            if ($n) {
+                Auth::audit('payment_deleted', 'Deleted payment ' . $paymentId . ' of member ' . $id);
+                setFlash('Payment removed. The paid-until date was left alone.', 'warn');
+            }
+        }
+        redirect('member.php?id=' . $id);
     }
 
     // -----------------------------------------------------------------
@@ -159,6 +234,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = 'The date left is before the date joined.';
         }
 
+        $paidUntil   = postDate('paid_until');
+        $welcomePack = postDate('welcome_pack_sent');
+
+        $categoryId = reqInt('category_id');
+        if ($categoryId !== null
+            && !in_array($categoryId, array_map('intval', array_column($allCategories, 'Category_ID')), true)) {
+            $categoryId = null;
+        }
+
+        if ($paidUntil === false) {
+            $errors[] = 'The paid-until date is not a valid date. Use the date picker, or YYYY-MM-DD.';
+        }
+        if ($welcomePack === false) {
+            $errors[] = 'The welcome pack date is not a valid date. Use the date picker, or YYYY-MM-DD.';
+        }
+
+        // Which interests and skills were ticked.  MemberTags::save() drops
+        // anything that is not a real id, so a tampered form cannot create
+        // dangling links; this only has to gather them.
+        $wantTags = [];
+        foreach (['interest' => 'interests', 'skill' => 'skills'] as $kind => $field) {
+            $wantTags[$kind] = [];
+            foreach ((array) ($_POST[$field] ?? []) as $v) {
+                if (preg_match('/^\d+$/', (string) $v)) {
+                    $wantTags[$kind][] = (int) $v;
+                }
+            }
+        }
+
         // Which groups were ticked.
         $wantGroups = [];
         foreach ((array) ($_POST['groups'] ?? []) as $g) {
@@ -199,6 +303,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'Organisation'      => $org !== '' ? $org : null,
                 'Date_Joined'       => $joined,
                 'Date_Left'         => $left,
+                'Paid_Until'        => $paidUntil,
+                'Welcome_Pack_Sent' => $welcomePack,
+                'Category_ID'       => $categoryId,
                 'Notes'             => $notes !== '' ? $notes : null,
                 'Modification_Date' => nowSql(),
                 'Modified_By'       => Auth::memberId(),
@@ -206,7 +313,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
 
             $newId = Database::transaction(function () use (
-                $core, $id, $isNew, $wantGroups, $contactRows
+                $core, $id, $isNew, $wantGroups, $contactRows, $wantTags
             ) {
                 if ($isNew) {
                     $core['Creation_Date'] = nowSql();
@@ -220,6 +327,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 saveGroups($memberId, $wantGroups);
                 applyContacts($memberId, $contactRows);
+                foreach ($wantTags as $kind => $ids) {
+                    MemberTags::save($kind, $memberId, $ids);
+                }
 
                 return $memberId;
             });
@@ -237,6 +347,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'Organisation' => $org,
             'Date_Joined'  => $joined ?: null,
             'Date_Left'    => $left ?: null,
+            'Paid_Until'        => $paidUntil ?: null,
+            'Welcome_Pack_Sent' => $welcomePack ?: null,
+            'Category_ID'       => $categoryId,
             'Notes'        => $notes,
         ]);
     }
@@ -547,6 +660,19 @@ if ($errors && isset($contactRows)) {
 // Always offer three blank Add rows beyond anything already pending.
 $addRows = array_pad($pending, count($pending) + 3, null);
 
+$memberTagIds = [];
+foreach (['interest', 'skill'] as $kind) {
+    $memberTagIds[$kind] = $isNew ? [] : MemberTags::forMember($kind, $id);
+}
+// Ticks that were rejected by validation should survive the redisplay.
+if ($errors) {
+    foreach (['interest' => 'interests', 'skill' => 'skills'] as $kind => $field) {
+        if (isset($_POST[$field])) {
+            $memberTagIds[$kind] = array_map('intval', (array) $_POST[$field]);
+        }
+    }
+}
+
 $memberGroupIds = $isNew ? [] : array_map('intval', Database::fetchList(
     'SELECT `Group_ID` FROM `' . MEMBER_GROUP_TABLE . '` WHERE `Member_ID` = ?', [$id]
 ));
@@ -613,6 +739,36 @@ Page::top($isNew ? 'Add a member' : $title, '');
         <span class="hint">Leave blank for a current member.</span>
       </p>
     </div>
+
+    <div class="grid-2">
+      <p>
+        <label for="category_id">Member category</label>
+        <select id="category_id" name="category_id">
+          <option value="">Not set</option>
+          <?php foreach ($allCategories as $c): ?>
+            <option value="<?= (int) $c['Category_ID'] ?>"
+              <?= (int) ($member['Category_ID'] ?? 0) === (int) $c['Category_ID'] ? ' selected' : '' ?>>
+              <?= he($c['Name']) ?><?= (int) $c['Complimentary'] === 1
+                    ? ' (complimentary)'
+                    : ' — $' . number_format((float) $c['Fee'], 2) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </p>
+      <p>
+        <label for="paid_until">Paid until</label>
+        <input type="date" id="paid_until" name="paid_until"
+               value="<?= he($member['Paid_Until'] ?? '') ?>">
+        <span class="hint">The date their membership runs to.</span>
+      </p>
+    </div>
+
+    <p>
+      <label for="welcome_pack_sent">Welcome pack sent</label>
+      <input type="date" id="welcome_pack_sent" name="welcome_pack_sent"
+             value="<?= he($member['Welcome_Pack_Sent'] ?? '') ?>">
+      <span class="hint">Leave blank if it has not gone out.</span>
+    </p>
 
     <p>
       <label for="notes">Notes</label>
@@ -719,6 +875,32 @@ Page::top($isNew ? 'Add a member' : $title, '');
     </table>
   </fieldset>
 
+  <?php foreach (['interest' => $allInterests, 'skill' => $allSkills] as $kind => $available): ?>
+    <?php $k = MemberTags::kind($kind); ?>
+    <fieldset>
+      <legend><?= he($k['heading']) ?></legend>
+      <?php if (!$available): ?>
+        <p class="hint">
+          No <?= he($k['many']) ?> have been set up yet.
+          <a href="tags.php?kind=<?= he($kind) ?>">Add some</a>.
+        </p>
+      <?php else: ?>
+        <ul class="groups-list tag-list">
+          <?php foreach ($available as $t): ?>
+            <li>
+              <label>
+                <input type="checkbox" name="<?= he($k['many']) ?>[]"
+                       value="<?= (int) $t[$k['key']] ?>"
+                  <?= in_array((int) $t[$k['key']], $memberTagIds[$kind], true) ? ' checked' : '' ?>>
+                <?= he($t['Name']) ?>
+              </label>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+    </fieldset>
+  <?php endforeach; ?>
+
   <fieldset>
     <legend>Groups</legend>
     <ul class="groups-list">
@@ -747,7 +929,166 @@ Page::top($isNew ? 'Add a member' : $title, '');
 </form>
 
 <?php if (!$isNew): ?>
+  <?php
+    // Who last touched this record, and when.  The columns were there from
+    // the start; this is the first thing to show them.  Falls back to the
+    // creation stamp for a record nobody has edited since.
+    $stampWho  = $member['Modified_By'] ?? $member['Created_By'] ?? null;
+    $stampWhen = $member['Modification_Date'] ?? $member['Creation_Date'] ?? null;
+    $stampWord = ($member['Modification_Date'] ?? null) !== null ? 'Last amended' : 'Created';
 
+    $stampName = null;
+    if ($stampWho !== null) {
+        $stampName = Database::fetchColumn(
+            'SELECT TRIM(CONCAT(COALESCE(`Given_Name`, \'\'), \' \',
+                                COALESCE(`Family_Name`, \'\')))
+               FROM `' . MEMBER_TABLE . '` WHERE `Member_ID` = ?',
+            [$stampWho]
+        );
+    }
+  ?>
+  <?php if ($stampWhen !== null): ?>
+    <p class="saved-stamp">
+      <?= he($stampWord) ?>
+      <?php if ($stampName): ?>by <strong><?= he($stampName) ?></strong><?php endif; ?>
+      on <?= he(date('j M Y \a\t g:ia', strtotime($stampWhen))) ?>
+      <?php if (!empty($member['Modified_IP'] ?? $member['Created_IP'])): ?>
+        <span class="hint-inline">from <?= he($member['Modified_IP'] ?? $member['Created_IP']) ?></span>
+      <?php endif; ?>
+    </p>
+  <?php endif; ?>
+<?php endif; ?>
+
+<?php if (!$isNew): ?>
+
+<?php if (!$isNew): ?>
+
+<?php
+  $payments = Database::fetchAll(
+      'SELECT p.*,
+              TRIM(CONCAT(COALESCE(w.`Given_Name`, \'\'), \' \',
+                          COALESCE(w.`Family_Name`, \'\'))) AS `By_Name`
+         FROM `' . PAYMENT_TABLE . '` p
+         LEFT JOIN `' . MEMBER_TABLE . '` w ON w.`Member_ID` = p.`Created_By`
+        WHERE p.`Member_ID` = ?
+        ORDER BY p.`Payment_Date` DESC, p.`Payment_ID` DESC',
+      [$id]
+  );
+  $paidTotal = 0.0;
+  foreach ($payments as $p) { $paidTotal += (float) $p['Amount']; }
+?>
+
+<section class="panel">
+  <h2>Payments</h2>
+
+  <?php if (!$payments): ?>
+    <p class="hint">No payments recorded.</p>
+  <?php else: ?>
+    <table class="payments">
+      <thead>
+        <tr><th>Date</th><th class="money">Amount</th><th>Method</th>
+            <th>Reference</th><th>Covers to</th><th>Recorded by</th><th></th></tr>
+      </thead>
+      <tbody>
+      <?php foreach ($payments as $p): ?>
+        <tr>
+          <td class="date"><?= he(showDate($p['Payment_Date'])) ?></td>
+          <td class="money<?= (float) $p['Amount'] < 0 ? ' negative' : '' ?>">
+            <?= he(($p['Amount'] < 0 ? '-$' : '$') . number_format(abs((float) $p['Amount']), 2)) ?>
+          </td>
+          <td><?= he((string) $p['Method']) ?></td>
+          <td><?= he((string) $p['Reference']) ?>
+            <?php if ($p['Notes']): ?><span class="org"><?= he($p['Notes']) ?></span><?php endif; ?>
+          </td>
+          <td class="date"><?= he(showDate($p['Period_To'])) ?></td>
+          <td class="date"><?= he($p['By_Name'] ?: '') ?></td>
+          <td class="date">
+            <form method="post" action="member.php?id=<?= $id ?>" class="inline-form"
+                  onsubmit="return confirm('Remove this payment from the record?');">
+              <?= csrfField() ?>
+              <input type="hidden" name="action" value="delete_payment">
+              <input type="hidden" name="payment_id" value="<?= (int) $p['Payment_ID'] ?>">
+              <button type="submit" class="danger-link">remove</button>
+            </form>
+          </td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+      <tfoot>
+        <tr>
+          <th>Total</th>
+          <th class="money"><?= he(($paidTotal < 0 ? '-$' : '$') . number_format(abs($paidTotal), 2)) ?></th>
+          <th colspan="5"></th>
+        </tr>
+      </tfoot>
+    </table>
+  <?php endif; ?>
+
+  <form method="post" action="member.php?id=<?= $id ?>" class="stack payment-form">
+    <?= csrfField() ?>
+    <input type="hidden" name="action" value="add_payment">
+
+    <div class="grid-2">
+      <p>
+        <label for="payment_date">Date received</label>
+        <input type="date" id="payment_date" name="payment_date"
+               value="<?= he(date('Y-m-d')) ?>" required>
+      </p>
+      <p>
+        <label for="amount">Amount</label>
+        <input type="number" id="amount" name="amount" step="0.01"
+               value="<?= he($member['Category_ID'] !== null
+                   ? (string) (float) (Database::fetchColumn(
+                       'SELECT `Fee` FROM `' . CATEGORY_TABLE . '` WHERE `Category_ID` = ?',
+                       [$member['Category_ID']]) ?? '')
+                   : '') ?>" required>
+        <span class="hint">
+          Pre-filled from their category's fee. A refund is a negative amount.
+        </span>
+      </p>
+    </div>
+
+    <div class="grid-2">
+      <p>
+        <label for="method">Method</label>
+        <input type="text" id="method" name="method" maxlength="40"
+               placeholder="PayPal, EFT, PayID, cheque&hellip;">
+      </p>
+      <p>
+        <label for="reference">Reference</label>
+        <input type="text" id="reference" name="reference" maxlength="100"
+               placeholder="Bank reference, receipt number&hellip;">
+      </p>
+    </div>
+
+    <div class="grid-2">
+      <p>
+        <label for="period_to">Covers membership to</label>
+        <input type="date" id="period_to" name="period_to">
+        <span class="hint">Usually 30 June. Leave blank for a donation or part payment.</span>
+      </p>
+      <p>
+        <label>
+          <input type="checkbox" name="advance_paid_until" value="1" checked>
+          Also set "paid until" to that date
+        </label>
+        <span class="hint">
+          Ignored if no date is given above. Currently
+          <?= he(showDate($member['Paid_Until']) ?: 'not set') ?>.
+        </span>
+      </p>
+    </div>
+
+    <p>
+      <label for="payment_notes">Notes</label>
+      <input type="text" id="payment_notes" name="payment_notes" maxlength="255">
+    </p>
+
+    <p><button type="submit">Record payment</button></p>
+  </form>
+</section>
+
+<?php endif; ?>
 <section class="panel">
   <h2>Login</h2>
 

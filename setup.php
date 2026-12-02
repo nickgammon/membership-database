@@ -7,6 +7,7 @@
  */
 require_once __DIR__ . '/include/bootstrap.php';
 require_once __DIR__ . '/include/Labels.php';
+require_once __DIR__ . '/include/MemberTags.php';
 
 Auth::requireLogin();
 
@@ -15,6 +16,10 @@ $grantingCount = Database::count(GROUP_TABLE, '`Grants_Login` = 1');
 $typeCount    = Database::count(CONTACT_TYPE_TABLE);
 $labelCount   = Database::count(LABEL_TABLE);
 $loginCount   = Database::count(MEMBER_TABLE, '`Username` IS NOT NULL');
+$categoryCount = Database::count(CATEGORY_TABLE);
+$uncategorised = Database::count(MEMBER_TABLE, '`Category_ID` IS NULL');
+$interestCount = Database::count(INTEREST_TABLE);
+$skillCount    = Database::count(SKILL_TABLE);
 
 Page::top('Setup', '');
 ?>
@@ -44,6 +49,34 @@ Page::top('Setup', '');
     decides how the value is checked and what the rest of the system does with
     it — which addresses get printed on labels, which values are treated as
     dates, and so on.
+  </p>
+</section>
+
+<section class="panel">
+  <h2><a href="member_categories.php">Member categories</a></h2>
+  <p class="hint">
+    <?= $categoryCount ?> categor<?= $categoryCount === 1 ? 'y' : 'ies' ?>.
+    What kind of membership someone holds — a member is in one, or none.
+    <?php if ($uncategorised > 0): ?>
+      <?= $uncategorised ?> member<?= $uncategorised === 1 ? ' has' : 's have' ?> none yet.
+    <?php endif; ?>
+  </p>
+</section>
+
+<section class="panel">
+  <h2><a href="tags.php?kind=interest">Interests</a></h2>
+  <p class="hint">
+    <?= $interestCount ?> interest<?= $interestCount === 1 ? '' : 's' ?>.
+    What members collect or care about. A member may have any number, and the
+    member list can be searched by one.
+  </p>
+</section>
+
+<section class="panel">
+  <h2><a href="tags.php?kind=skill">Skills</a></h2>
+  <p class="hint">
+    <?= $skillCount ?> skill<?= $skillCount === 1 ? '' : 's' ?>.
+    What members can help with, searchable the same way.
   </p>
 </section>
 

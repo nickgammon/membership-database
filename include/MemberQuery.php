@@ -75,6 +75,38 @@ class MemberQuery
     }
 
 
+    /**
+     * The category, interest and skill asked for, as an array to pass to
+     * where(), describe() and selectionParams().
+     *
+     * Each is a single choice rather than a multi-select: there may be thirty
+     * interests, which would swamp the filter bar as tick boxes, and the
+     * question being asked is "who is interested in stamps", not a
+     * combination.  Groups stayed tick boxes because there are few of them
+     * and combining them is the whole point.
+     */
+    public static function extraFilters(): array
+    {
+        $out = [];
+
+        $category = $_GET['category'] ?? $_POST['category'] ?? null;
+        if ($category === 'none') {
+            $out['category'] = 'none';
+        } elseif (is_scalar($category) && preg_match('/^\d+$/', (string) $category)) {
+            $out['category'] = (int) $category;
+        }
+
+        foreach (['interest', 'skill'] as $name) {
+            $v = $_GET[$name] ?? $_POST[$name] ?? null;
+            if (is_scalar($v) && preg_match('/^\d+$/', (string) $v)) {
+                $out[$name] = (int) $v;
+            }
+        }
+
+        return $out;
+    }
+
+
     /** Whether to keep only members an email cannot reach. */
     public static function noEmailOnly(): bool
     {
@@ -100,15 +132,65 @@ class MemberQuery
      */
     public static function selectionParams(string $query, array $groupIds,
                                             string $status, string $groupMatch = 'any',
-                                            bool $noEmailOnly = false): array
+                                            bool $noEmailOnly = false,
+                                            array $extra = []): array
     {
         $params = [];
         if ($noEmailOnly) { $params['noemail'] = 1; }
+        foreach (['category', 'interest', 'skill'] as $name) {
+            $v = $extra[$name] ?? null;
+            if ($v === 'none' || is_int($v)) { $params[$name] = $v; }
+        }
         if ($query !== '')   { $params['q'] = $query; }
         if ($groupIds)       { $params['group'] = $groupIds; }
         if (count($groupIds) > 1 && $groupMatch === 'all') { $params['groupmatch'] = 'all'; }
         if ($status !== 'current') { $params['status'] = $status; }
         return $params;
+    }
+
+
+    /**
+     * The whole selection as hidden form fields.
+     *
+     * The label and email pages each have their own form, and anything the
+     * selection contains that the form does not carry is silently dropped on
+     * submission — printing labels for "everyone interested in stamps" would
+     * quietly print them for everybody.  That has now been the same fault
+     * three times, so the fields are generated from selectionParams() rather
+     * than listed by hand on each page, and a filter added later is carried
+     * everywhere without anybody remembering to do it.
+     *
+     * $except names the parameters the page has a visible control for, which
+     * must not also appear as a hidden field: two inputs of one name would
+     * leave an unticked box unable to turn its filter off.
+     */
+    public static function selectionHiddenFields(string $query, array $groupIds, string $status,
+                                                  string $groupMatch = 'any', bool $noEmailOnly = false,
+                                                  array $extra = [], array $except = []): string
+    {
+        $params = self::selectionParams($query, $groupIds, $status, $groupMatch, $noEmailOnly, $extra);
+
+        $html = '';
+        foreach ($params as $name => $value) {
+            if (in_array($name, $except, true)) {
+                continue;
+            }
+            foreach ((array) $value as $one) {
+                $html .= '<input type="hidden" name="' . he($name)
+                       . (is_array($value) ? '[]' : '') . '" value="' . he((string) $one) . '">' . "\n";
+            }
+        }
+
+        // The page needs q and status even when they are at their defaults,
+        // because selectionParams() leaves those out of a URL for tidiness.
+        if (!isset($params['q']) && !in_array('q', $except, true)) {
+            $html .= '<input type="hidden" name="q" value="' . he($query) . '">' . "\n";
+        }
+        if (!isset($params['status']) && !in_array('status', $except, true)) {
+            $html .= '<input type="hidden" name="status" value="' . he($status) . '">' . "\n";
+        }
+
+        return $html;
     }
 
 
@@ -130,7 +212,7 @@ class MemberQuery
      */
     public static function where(string $query, array $groupIds, string $status,
                                  array &$params, string $groupMatch = 'any',
-                                 bool $noEmailOnly = false): string
+                                 bool $noEmailOnly = false, array $extra = []): string
     {
         $where  = ['1'];
         $params = [];
@@ -162,6 +244,33 @@ class MemberQuery
                     $params[] = $gid;
                 }
             }
+        }
+
+        // Member category.  The string 'none' is a real choice — "who has not
+        // been given a category yet" is a question worth asking of imported
+        // data — so it is distinct from the parameter being absent.
+        $category = $extra['category'] ?? null;
+        if ($category === 'none') {
+            $where[] = 'm.`Category_ID` IS NULL';
+        } elseif (is_int($category)) {
+            $where[] = 'm.`Category_ID` = ?';
+            $params[] = $category;
+        }
+
+        // An interest or a skill: "everyone interested in stamps".  EXISTS
+        // rather than a join, so a member does not appear twice.
+        foreach ([
+            'interest' => [MEMBER_INTEREST_TABLE, 'Interest_ID'],
+            'skill'    => [MEMBER_SKILL_TABLE,    'Skill_ID'],
+        ] as $name => [$linkTable, $keyColumn]) {
+            $wanted = $extra[$name] ?? null;
+            if (!is_int($wanted)) {
+                continue;
+            }
+            $where[] = 'EXISTS (SELECT 1 FROM `' . $linkTable . '` l
+                                 WHERE l.`Member_ID` = m.`Member_ID`
+                                   AND l.`' . $keyColumn . '` = ?)';
+            $params[] = $wanted;
         }
 
         // Members an email cannot reach.  The point of it is to label exactly
@@ -196,7 +305,8 @@ class MemberQuery
      * the label sheet's title.
      */
     public static function describe(string $query, array $groupIds, string $status,
-                                     string $groupMatch = 'any', bool $noEmailOnly = false): string
+                                     string $groupMatch = 'any', bool $noEmailOnly = false,
+                                     array $extra = []): string
     {
         $parts = [];
 
@@ -219,6 +329,29 @@ class MemberQuery
                 $last = array_pop($names);
                 $joiner = $groupMatch === 'all' ? ' and ' : ' or ';
                 $parts[] = 'in ' . ($names ? implode(', ', $names) . $joiner . $last : $last);
+            }
+        }
+
+        $category = $extra['category'] ?? null;
+        if ($category === 'none') {
+            $parts[] = 'with no category';
+        } elseif (is_int($category)) {
+            $name = Database::fetchColumn(
+                'SELECT `Name` FROM `' . CATEGORY_TABLE . '` WHERE `Category_ID` = ?', [$category]);
+            if ($name !== null) {
+                $parts[] = 'in category ' . $name;
+            }
+        }
+
+        foreach (['interest' => INTEREST_TABLE, 'skill' => SKILL_TABLE] as $name => $table) {
+            if (!is_int($extra[$name] ?? null)) {
+                continue;
+            }
+            $key = $name === 'interest' ? 'Interest_ID' : 'Skill_ID';
+            $label = Database::fetchColumn(
+                'SELECT `Name` FROM `' . $table . '` WHERE `' . $key . '` = ?', [$extra[$name]]);
+            if ($label !== null) {
+                $parts[] = ($name === 'interest' ? 'interested in ' : 'skilled in ') . $label;
             }
         }
 

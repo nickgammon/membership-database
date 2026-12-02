@@ -4,6 +4,7 @@
  */
 require_once __DIR__ . '/include/bootstrap.php';
 require_once __DIR__ . '/include/MemberQuery.php';
+require_once __DIR__ . '/include/MemberTags.php';
 
 Auth::requireLogin();
 
@@ -11,6 +12,7 @@ $query    = getStr('q');
 $groupIds = MemberQuery::groupIds();
 $groupMatch = MemberQuery::groupMatch();
 $noEmailOnly = MemberQuery::noEmailOnly();
+$extra       = MemberQuery::extraFilters();
 $status   = getStr('status', 'current');
 $sort     = getStr('sort', 'name');
 $page     = max(1, reqInt('page') ?? 1);
@@ -22,13 +24,18 @@ $sort   = MemberQuery::sort($sort);
 $allGroups = Database::fetchAll(
     'SELECT * FROM `' . GROUP_TABLE . '` ORDER BY `Sort_Order`, `Name`'
 );
+$allCategories = Database::fetchAll(
+    'SELECT * FROM `' . CATEGORY_TABLE . '` ORDER BY `Sort_Order`, `Name`'
+);
+$allInterests  = MemberTags::all('interest');
+$allSkills     = MemberTags::all('skill');
 
 // ---------------------------------------------------------------------------
 // Who to show.  MemberQuery owns the meaning of the filters so that the label
 // printer selects exactly the same people (include/MemberQuery.php).
 // ---------------------------------------------------------------------------
 $params   = [];
-$whereSql = MemberQuery::where($query, $groupIds, $status, $params, $groupMatch, $noEmailOnly);
+$whereSql = MemberQuery::where($query, $groupIds, $status, $params, $groupMatch, $noEmailOnly, $extra);
 
 $total = (int) Database::fetchColumn(
     'SELECT COUNT(*) FROM `' . MEMBER_TABLE . '` m WHERE ' . $whereSql, $params
@@ -100,6 +107,9 @@ function listUrl(array $changes = []): string
         'q'          => getStr('q'),
         'group'      => MemberQuery::groupIds(),
         'groupmatch' => MemberQuery::groupMatch() === 'all' ? 'all' : null,
+        'category'   => $extra['category'] ?? null,
+        'interest'   => $extra['interest'] ?? null,
+        'skill'      => $extra['skill'] ?? null,
         'status'     => getStr('status', 'current'),
         'sort'       => getStr('sort', 'name'),
         'page'       => reqInt('page'),
@@ -136,9 +146,25 @@ Page::top('Members', '', 'wide');
       </select>
     </p>
 
+    <p>
+      <label for="category">Category</label>
+      <select id="category" name="category">
+        <option value="">Any category</option>
+        <option value="none"<?= ($extra['category'] ?? null) === 'none' ? ' selected' : '' ?>>
+          No category
+        </option>
+        <?php foreach ($allCategories as $c): ?>
+          <option value="<?= (int) $c['Category_ID'] ?>"
+            <?= ($extra['category'] ?? null) === (int) $c['Category_ID'] ? ' selected' : '' ?>>
+            <?= he($c['Name']) ?>
+          </option>
+        <?php endforeach; ?>
+      </select>
+    </p>
+
     <p class="filter-go">
       <button type="submit">Search</button>
-      <?php if ($query !== '' || $groupIds || $status !== 'current' || $noEmailOnly): ?>
+      <?php if ($query !== '' || $groupIds || $status !== 'current' || $noEmailOnly || $extra): ?>
         <a class="clear" href="members.php">Clear</a>
       <?php endif; ?>
     </p>
@@ -171,19 +197,45 @@ Page::top('Members', '', 'wide');
         Tick none for everybody. Tick several to combine them &mdash; weekday and
         weekend volunteers together, say.
       </span>
-      <p class="filter-extra">
-        <label>
-          <input type="checkbox" name="noemail" value="1"<?= $noEmailOnly ? ' checked' : '' ?>>
-          Only members with no email address
-        </label>
-      </p>
+      <div class="filter-extra">
+        <p>
+          <label for="interest">Interested in</label>
+          <select id="interest" name="interest">
+            <option value="">Anything</option>
+            <?php foreach ($allInterests as $i): ?>
+              <option value="<?= (int) $i['Interest_ID'] ?>"
+                <?= ($extra['interest'] ?? null) === (int) $i['Interest_ID'] ? ' selected' : '' ?>>
+                <?= he($i['Name']) ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </p>
+        <p>
+          <label for="skill">Skilled in</label>
+          <select id="skill" name="skill">
+            <option value="">Anything</option>
+            <?php foreach ($allSkills as $k): ?>
+              <option value="<?= (int) $k['Skill_ID'] ?>"
+                <?= ($extra['skill'] ?? null) === (int) $k['Skill_ID'] ? ' selected' : '' ?>>
+                <?= he($k['Name']) ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </p>
+        <p class="filter-tick">
+          <label>
+            <input type="checkbox" name="noemail" value="1"<?= $noEmailOnly ? ' checked' : '' ?>>
+            Only members with no email address
+          </label>
+        </p>
+      </div>
     </fieldset>
   <?php endif; ?>
 </form>
 
 <?php if (!$members): ?>
   <p class="empty">
-    <?= $query !== '' || $groupIds || $noEmailOnly
+    <?= $query !== '' || $groupIds || $noEmailOnly || $extra
           ? 'No members match that selection.'
           : 'There are no members on the register yet.' ?>
     <a href="member.php?new=1">Add the first one</a>.
@@ -259,7 +311,7 @@ Page::top('Members', '', 'wide');
 <p class="actions">
   <a class="button" href="member.php?new=1">Add a member</a>
   <?php $selection = http_build_query(
-      MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, $noEmailOnly)); ?>
+      MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, $noEmailOnly, $extra)); ?>
   <a class="button" href="<?= he('emails.php' . ($selection ? '?' . $selection : '')) ?>">
     Email list for this selection</a>
   <a class="button" href="<?= he('labels.php' . ($selection ? '?' . $selection : '')) ?>">

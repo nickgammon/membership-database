@@ -214,11 +214,36 @@ Groups are multi-select with any/all semantics (`group[]=` plus `groupmatch`). A
 row. A bare `group=5` is still accepted so older links keep working, and ids of deleted groups are
 dropped.
 
-`MemberQuery::selectionParams()` builds the query string that carries a selection between pages.
+`MemberQuery::selectionParams()` builds the query string that carries a selection between
+pages, and `selectionHiddenFields()` the hidden inputs that carry it through a form on one.
+**Use them rather than listing fields by hand.** Forgetting one silently widens the
+selection, which has been the same bug three times: a link or a form that drops a filter
+prints labels for everybody when it promised a few.
 **Every page that reads a selection must honour every part of it.** A page that quietly drops
 one filter turns a link between pages into a wider selection than the wording promises — which
 is exactly how the email list's "print labels for those who missed out" came to print labels
 for everybody.
+
+## Interests, skills and categories
+
+Interests and skills are two reference tables of identical shape with
+many-to-many link tables. `include/MemberTags.php` describes them as data and
+handles both, so a third such list is an entry in `KINDS`, a schema file, and
+nothing else; `tags.php?kind=…` is the one maintenance page for them.
+
+Groups are deliberately **not** handled by MemberTags. They look identical but
+carry `Grants_Login` and the self-lockout guards, so they keep their own page
+where that logic is visible.
+
+Member category is single-select on the member row (`Category_ID`), with a
+foreign key that would `SET NULL` on delete — which is why the page refuses to
+delete a category in use rather than letting members quietly lose theirs.
+
+`Paid_Until` is a plain column, not derived from the payments table. The
+society has not said how a payment maps to a period, and an imported register
+will arrive with a paid-to date and no payment history at all to derive one
+from. Recording a payment offers to advance it; it does not do so behind the
+editor's back, and removing a payment deliberately leaves it alone.
 
 ## Labels
 

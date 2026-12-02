@@ -233,7 +233,7 @@ legend { font-weight: 600; padding: 0 0.4rem; }
 
 .filter-line {
   display: grid;
-  grid-template-columns: 2fr 1fr auto;
+  grid-template-columns: 2fr 1fr 1fr auto;
   gap: 0 1rem;
   align-items: end;
 }
@@ -446,3 +446,46 @@ pre.addresses {
 
 .filter-extra { margin: 0.5rem 0 0; }
 .filter-extra label { font-weight: 400; }
+
+/* The second row of filters: the dropdowns that would not fit on the first. */
+.filter-extra {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0 1rem;
+  align-items: end;
+  margin: 0.75rem 0 0;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+}
+.filter-extra p { margin: 0; }
+.filter-extra .filter-tick label { font-weight: 400; white-space: nowrap; }
+@media (max-width: 40rem) {
+  .filter-extra { grid-template-columns: 1fr; gap: 0; }
+  .filter-extra p { margin-bottom: 0.75rem; }
+}
+
+/* Interests and skills: many short labels, so lay them out in columns
+   rather than one per line as the groups are. */
+.tag-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.15rem 1rem;
+}
+.tag-list li { margin: 0; }
+
+/* "Last amended by David on 5 Aug 2026 at 7:21pm" — the Access form shows
+   the same thing at the foot of the member details. */
+.saved-stamp {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+  margin: -0.5rem 0 1.25rem;
+}
+.saved-stamp strong { color: var(--ink); }
+.hint-inline { color: var(--ink-soft); }
+
+/* Payments */
+.payments .money { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.payments .money.negative { color: var(--err-ink); }
+.payments tfoot th { background: var(--bg); font-size: 0.9rem; text-transform: none; letter-spacing: 0; }
+.payments tfoot .money { color: var(--ink); }
+.payment-form { margin-top: 1.25rem; border-top: 1px solid var(--line); padding-top: 1rem; }

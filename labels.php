@@ -18,6 +18,7 @@ $query   = getStr('q');
 $groupIds   = MemberQuery::groupIds();
 $groupMatch = MemberQuery::groupMatch();
 $noEmailOnly = MemberQuery::noEmailOnly();
+$extra       = MemberQuery::extraFilters();
 $status  = MemberQuery::status(getStr('status', 'current'));
 
 // ---- Label options -------------------------------------------------------
@@ -38,7 +39,7 @@ if ($stationery === null) {
 
 // ---- Who gets a label ----------------------------------------------------
 $params   = [];
-$whereSql = MemberQuery::where($query, $groupIds, $status, $params, $groupMatch, $noEmailOnly);
+$whereSql = MemberQuery::where($query, $groupIds, $status, $params, $groupMatch, $noEmailOnly, $extra);
 
 $members = Database::fetchAll(
     'SELECT m.`Member_ID`, m.`Given_Name`, m.`Family_Name`, m.`Organisation`,
@@ -84,7 +85,7 @@ if (getStr('action') === 'print') {
     if (!$withAddress) {
         setFlash('Nobody in that selection has a postal address, so there are no labels to print.', 'warn');
         redirect('labels.php?' . http_build_query(
-            MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, $noEmailOnly)
+            MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, $noEmailOnly, $extra)
             + ['label' => (int) $stationery['Label_ID'], 'sort' => $sort]
         ));
     }
@@ -93,14 +94,14 @@ if (getStr('action') === 'print') {
         '%d labels, %s, %s%s',
         count($withAddress),
         $stationery['Description'],
-        MemberQuery::describe($query, $groupIds, $status, $groupMatch, $noEmailOnly),
+        MemberQuery::describe($query, $groupIds, $status, $groupMatch, $noEmailOnly, $extra),
         $skip ? ", skipping {$skip}" : ''
     ));
 
     header('Content-Type: text/html; charset=utf-8');
     echo Labels::renderSheet($stationery, $blocks, [
         'outlines' => $outlines,
-        'heading'  => MemberQuery::describe($query, $groupIds, $status, $groupMatch, $noEmailOnly) . ' — address labels',
+        'heading'  => MemberQuery::describe($query, $groupIds, $status, $groupMatch, $noEmailOnly, $extra) . ' — address labels',
     ]);
     exit;
 }
@@ -121,13 +122,13 @@ $sheetCount = (int) ceil((count($withAddress) + $skip) / $perSheet);
 
 Page::top('Print labels', '');
 ?>
-<p class="breadcrumb"><a href="<?= he('members.php?' . http_build_query(MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, $noEmailOnly))) ?>">&larr; Back to the member list</a></p>
+<p class="breadcrumb"><a href="<?= he('members.php?' . http_build_query(MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, $noEmailOnly, $extra))) ?>">&larr; Back to the member list</a></p>
 
 <h1>Print labels</h1>
 
 <section class="panel">
   <h2>Who</h2>
-  <p><strong><?= he(MemberQuery::describe($query, $groupIds, $status, $groupMatch, $noEmailOnly)) ?></strong></p>
+  <p><strong><?= he(MemberQuery::describe($query, $groupIds, $status, $groupMatch, $noEmailOnly, $extra)) ?></strong></p>
   <dl class="facts">
     <dt>Selected</dt><dd><?= count($members) ?></dd>
     <dt>With a postal address</dt>
@@ -157,12 +158,8 @@ Page::top('Print labels', '');
 </section>
 
 <form method="get" action="labels.php" class="record">
-  <input type="hidden" name="q" value="<?= he($query) ?>">
-  <?php foreach ($groupIds as $gid): ?>
-    <input type="hidden" name="group[]" value="<?= (int) $gid ?>">
-  <?php endforeach; ?>
-  <input type="hidden" name="groupmatch" value="<?= he($groupMatch) ?>">
-  <input type="hidden" name="status" value="<?= he($status) ?>">
+  <?= MemberQuery::selectionHiddenFields($query, $groupIds, $status, $groupMatch,
+                                         $noEmailOnly, $extra, ['noemail']) ?>
   <input type="hidden" name="action" value="print">
 
   <fieldset>

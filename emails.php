@@ -21,6 +21,7 @@ $query   = getStr('q');
 $groupIds   = MemberQuery::groupIds();
 $groupMatch = MemberQuery::groupMatch();
 $noEmailOnly = MemberQuery::noEmailOnly();
+$extra       = MemberQuery::extraFilters();
 $status  = MemberQuery::status(getStr('status', 'current'));
 
 // ---- Options -------------------------------------------------------------
@@ -32,7 +33,7 @@ $batchSize = EmailList::batchSize();
 
 // ---- Who is on the list --------------------------------------------------
 $params   = [];
-$whereSql = MemberQuery::where($query, $groupIds, $status, $params, $groupMatch, $noEmailOnly);
+$whereSql = MemberQuery::where($query, $groupIds, $status, $params, $groupMatch, $noEmailOnly, $extra);
 
 $members = Database::fetchAll(
     'SELECT m.`Member_ID`, m.`Given_Name`, m.`Family_Name`, m.`Organisation`,
@@ -76,19 +77,19 @@ if ($total > 0) {
     Auth::audit('email_list', sprintf(
         '%d addresses in %d batch%s, %s',
         $total, $batches, $batches === 1 ? '' : 'es',
-        MemberQuery::describe($query, $groupIds, $status, $groupMatch, $noEmailOnly)
+        MemberQuery::describe($query, $groupIds, $status, $groupMatch, $noEmailOnly, $extra)
     ));
 }
 
 Page::top('Email list', '', 'wide');
 ?>
-<p class="breadcrumb"><a href="<?= he('members.php?' . http_build_query(MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, $noEmailOnly))) ?>">&larr; Back to the member list</a></p>
+<p class="breadcrumb"><a href="<?= he('members.php?' . http_build_query(MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, $noEmailOnly, $extra))) ?>">&larr; Back to the member list</a></p>
 
 <h1>Email list</h1>
 
 <section class="panel">
   <h2>Who</h2>
-  <p><strong><?= he(MemberQuery::describe($query, $groupIds, $status, $groupMatch, $noEmailOnly)) ?></strong></p>
+  <p><strong><?= he(MemberQuery::describe($query, $groupIds, $status, $groupMatch, $noEmailOnly, $extra)) ?></strong></p>
   <dl class="facts">
     <dt>Selected</dt><dd><?= count($members) ?></dd>
     <dt>Addresses to send to</dt>
@@ -114,7 +115,7 @@ Page::top('Email list', '', 'wide');
           // this sentence is about, or it would post the newsletter to
           // everybody who has just received it by email.
           $postUrl = 'labels.php?' . http_build_query(
-              MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, true));
+              MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, true, $extra));
         ?>
         <a href="<?= he($postUrl) ?>">Print labels for
           <?= count($noEmail) === 1 ? 'that one' : 'those ' . count($noEmail) ?></a>
@@ -147,12 +148,8 @@ Page::top('Email list', '', 'wide');
 </section>
 
 <form method="get" action="emails.php" class="record">
-  <input type="hidden" name="q" value="<?= he($query) ?>">
-  <?php foreach ($groupIds as $gid): ?>
-    <input type="hidden" name="group[]" value="<?= (int) $gid ?>">
-  <?php endforeach; ?>
-  <input type="hidden" name="groupmatch" value="<?= he($groupMatch) ?>">
-  <input type="hidden" name="status" value="<?= he($status) ?>">
+  <?= MemberQuery::selectionHiddenFields($query, $groupIds, $status, $groupMatch,
+                                         $noEmailOnly, $extra) ?>
 
   <fieldset>
     <legend>How to list them</legend>

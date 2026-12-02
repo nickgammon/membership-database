@@ -18,7 +18,10 @@ no JavaScript beyond two `confirm()` prompts.
 - Staying logged in on several machines at once, each revocable separately.
 - Email lists, de-duplicated and split into batches your mail provider will accept.
 - Address labels onto any label stationery, printed by the browser.
-- Groups, contact types and label stationery all maintainable in the browser.
+- Member categories, interests and skills, each searchable.
+- Payments: one row per payment received, with the history kept.
+- Groups, categories, interests, skills, contact types and label stationery
+  all maintainable in the browser.
 - Contact values checked as they are entered, according to their kind.
 - An append-only audit log of logins, failures and record changes.
 
@@ -36,6 +39,10 @@ how they want them to work.
 | `esa_group` | The groups. `Grants_Login` marks the ones that confer access, so giving the Secretary a login later is a data change, not a code change. |
 | `esa_member_group` | Which members are in which groups. |
 | `esa_session` | One row per logged-in browser. The cookie holds `selector:verifier`; only the SHA-256 of the verifier is stored, so a copy of this table cannot be replayed as a login. |
+| `esa_member_category` | What kind of membership someone holds. A member is in one, or none. |
+| `esa_interest` / `esa_member_interest` | What members collect or care about; many-to-many. |
+| `esa_skill` / `esa_member_skill` | What members can help with; same shape as interests. |
+| `esa_payment` | One row per payment received, so the history survives. |
 | `esa_label` | One row per kind of label sheet, holding the exact geometry in millimetres. The idea is borrowed from the Heidelberg Historical Society's label table; nothing is shared with it. |
 | `esa_audit` | Append-only log. No foreign key on `Member_ID` on purpose: the log outlives the row, so deleting a member does not erase the evidence. |
 
@@ -66,6 +73,11 @@ because any of those would lock you out mid-click.
   cannot be deleted, because the details recorded against it would go too.
   Changing a type's *kind* warns how many existing values would no longer
   satisfy the new rules.
+- **`member_categories.php`** — add, rename and delete categories. One in use cannot be
+  deleted; the foreign key would quietly blank those members' category instead.
+  A complimentary category cannot also carry a fee.
+- **`tags.php?kind=interest`** and **`?kind=skill`** — one page for both, since they are
+  the same shape. An entry any member holds cannot be deleted.
 - **`label_setup.php`** — the label geometry (see below).
 
 ### Kinds, and what they do
@@ -114,6 +126,14 @@ selection is on the member list**. Search or filter there, then press *Email
 list for this selection* or *Print labels for this selection*.
 `include/MemberQuery.php` owns what the filters mean, so the list and the two
 outputs cannot disagree about who is included.
+
+Category, interest and skill are single dropdowns rather than tick boxes:
+there may be thirty interests, which would swamp the filter bar, and the
+question being asked is "who is interested in stamps" rather than a
+combination. Category also offers **No category**, which is a real question of
+imported data. Combining them narrows — interested in stamps *and* skilled in
+research — and the combination carries through to the labels and the email
+list like any other part of a selection.
 
 Groups are tick boxes, not a dropdown, so several can be chosen at once, and a
 dropdown beside them says whether to take members in **any** of the ticked
