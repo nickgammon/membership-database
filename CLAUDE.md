@@ -215,6 +215,15 @@ each so they cannot drift apart. Any-of is one `EXISTS` with an `IN` list rather
 so a member in three chosen groups still yields one row. A bare `group=5` is still accepted so older links keep working, and ids of deleted groups are
 dropped.
 
+Reachability is two independent filters, `email=yes|no` and `post=yes|no`,
+each a dropdown on the member list. `post` is defined with the same
+"present and not just whitespace" test the label printer uses, via the one
+private `hasContact()` helper, so "has a postal address" and the number of
+labels that come out of the printer agree. The long-standing `noemail=1` is a
+second spelling of `email=no`; `MemberQuery::noEmailOnly()` is the one reader
+of both, and `selectionParams()` emits `noemail=1`, so links already in the
+wild keep working. Do not add a third spelling.
+
 `MemberQuery::selectionParams()` builds the query string that carries a selection between
 pages, and `selectionHiddenFields()` the hidden inputs that carry it through a form on one.
 **Use them rather than listing fields by hand.** Forgetting one silently widens the
@@ -239,6 +248,19 @@ they had nothing to do with. `bin/make_admin.php` did exactly that.
 **A save writes only the columns the editor actually changed**, and stamps
 `Modification_Date` only if something really changed. Saving a form nobody
 altered used to bump the stamp and claim an amendment that never happened.
+
+## The summary page
+
+`summary.php` counts every line through `MemberQuery::where()` and links every
+line to `members.php` with the matching parameters. **Do not replace those
+counts with a hand-written `GROUP BY`**, however many queries it saves: the
+numbers would then be free to disagree with the list they claim to summarise,
+and a statistic nobody can click through to check is a statistic nobody can
+trust. The register is a few hundred rows; forty indexed `COUNT(*)`s cost
+nothing.
+
+Adding a filter to `MemberQuery` therefore means adding a box here too, or the
+page quietly stops being a summary of the filters.
 
 ## Two people editing at once
 

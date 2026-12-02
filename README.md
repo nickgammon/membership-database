@@ -195,6 +195,30 @@ semicolon separators (Outlook wants semicolons); and names included as
 `"Dr Keith Mortlake" <k@example.com>` or bare addresses. Names carry the
 member's salutation when they have one.
 
+## Summary
+
+*Summary* in the menu shows how many members fall into each of the member
+list's filters: Showing, Payment, Contactable, Category, Groups, Interests and
+Skills. Every number is a link to the member list showing exactly those
+members, so any figure can be checked by clicking it.
+
+A *Counting* dropdown at the top chooses the population every breakdown is
+counted over — current members by default, the same as the member list, so a
+number here and the same number there mean the same thing. The Showing box is
+the exception: it always counts the whole register, because that is what it is
+a breakdown of.
+
+Groups, interests and skills are many per member, so those lines do not add up
+to the total, and each box says so and names how many members have none of
+them — a question worth asking of an imported register. The Contactable box
+names how many can be reached by neither email nor post, which is the number
+somebody has to do something about.
+
+Every count goes through `MemberQuery::where()`, the same definition the list,
+the label printer and the email list use. That is one small `COUNT(*)` per
+line rather than a single `GROUP BY`, which is slower and deliberate: a
+summary free to disagree with the list it summarises is worse than no summary.
+
 ## Two people editing the same member
 
 The committee can all have the same record open without treading on each

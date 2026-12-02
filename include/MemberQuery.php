@@ -92,6 +92,22 @@ class MemberQuery
             $out['paid'] = $paid;
         }
 
+        // Whether they can be reached at all.  Two independent questions:
+        // "has an email address" and "has somewhere to post to", because
+        // "email them, post to the rest" is two selections of one list.
+        //
+        // The negative of the email one is the long-standing noemail=1, which
+        // the email list and the label printer already pass to each other, so
+        // this reads only the positive.  One spelling per question.
+        if (($_GET['email'] ?? $_POST['email'] ?? '') === 'yes') {
+            $out['email'] = 'yes';
+        }
+
+        $post = $_GET['post'] ?? $_POST['post'] ?? '';
+        if ($post === 'yes' || $post === 'no') {
+            $out['post'] = $post;
+        }
+
         $category = $_GET['category'] ?? $_POST['category'] ?? null;
         if ($category === 'none') {
             $out['category'] = 'none';
@@ -140,8 +156,17 @@ class MemberQuery
     /** Whether to keep only members an email cannot reach. */
     public static function noEmailOnly(): bool
     {
+        // Two spellings, one reader.  noemail=1 is the long-standing one that
+        // the email list and the label printer pass to each other; email=no is
+        // what the member list's Email dropdown submits, so that one control
+        // can offer "has one" and "has none" without a second parameter
+        // meaning the same thing as the first.
         $raw = $_GET['noemail'] ?? $_POST['noemail'] ?? '';
-        return is_scalar($raw) && (string) $raw !== '' && (string) $raw !== '0';
+        if (is_scalar($raw) && (string) $raw !== '' && (string) $raw !== '0') {
+            return true;
+        }
+
+        return ($_GET['email'] ?? $_POST['email'] ?? '') === 'no';
     }
 
 
@@ -169,6 +194,10 @@ class MemberQuery
         if ($noEmailOnly) { $params['noemail'] = 1; }
         if (in_array($extra['paid'] ?? null, ['paid', 'unpaid'], true)) {
             $params['paid'] = $extra['paid'];
+        }
+        if (($extra['email'] ?? null) === 'yes') { $params['email'] = 'yes'; }
+        if (in_array($extra['post'] ?? null, ['yes', 'no'], true)) {
+            $params['post'] = $extra['post'];
         }
         if (($extra['category'] ?? null) === 'none' || is_int($extra['category'] ?? null)) {
             $params['category'] = $extra['category'];
@@ -318,12 +347,6 @@ class MemberQuery
         // Member category.  The string 'none' is a real choice — "who has not
         // been given a category yet" is a question worth asking of imported
         // data — so it is distinct from the parameter being absent.
-        if (($extra['paid'] ?? null) === 'paid') {
-            $parts[] = 'paid up';
-        } elseif (($extra['paid'] ?? null) === 'unpaid') {
-            $parts[] = 'not paid up';
-        }
-
         $category = $extra['category'] ?? null;
         if ($category === 'none') {
             $where[] = 'm.`Category_ID` IS NULL';
@@ -367,13 +390,22 @@ class MemberQuery
         // the people a mailing missed, so that posting the newsletter does not
         // also post it to everybody who already had it by email.
         if ($noEmailOnly) {
-            $where[] = 'NOT EXISTS (SELECT 1
-                                      FROM `' . CONTACT_TABLE . '` c
-                                      JOIN `' . CONTACT_TYPE_TABLE . '` t
-                                        ON t.`Contact_Type_ID` = c.`Contact_Type_ID`
-                                     WHERE c.`Member_ID` = m.`Member_ID`
-                                       AND t.`Kind` = \'email\'
-                                       AND TRIM(c.`Contact`) <> \'\')';
+            $where[] = 'NOT ' . self::hasContact('email');
+        }
+
+        // The other side of the same question, and the same for a postal
+        // address.  "Has somewhere to post to" is defined exactly as the label
+        // printer defines it, so the summary's count and the number of labels
+        // that come out of the printer agree.
+        if (($extra['email'] ?? null) === 'yes') {
+            $where[] = self::hasContact('email');
+        }
+
+        $post = $extra['post'] ?? null;
+        if ($post === 'yes') {
+            $where[] = self::hasContact('address');
+        } elseif ($post === 'no') {
+            $where[] = 'NOT ' . self::hasContact('address');
         }
 
         foreach (preg_split('/\s+/', $query, -1, PREG_SPLIT_NO_EMPTY) as $word) {
@@ -467,6 +499,16 @@ class MemberQuery
             $parts[] = 'with no email address';
         }
 
+        if (($extra['email'] ?? null) === 'yes') {
+            $parts[] = 'with an email address';
+        }
+
+        if (($extra['post'] ?? null) === 'yes') {
+            $parts[] = 'with a postal address';
+        } elseif (($extra['post'] ?? null) === 'no') {
+            $parts[] = 'with no postal address';
+        }
+
         if ($query !== '') {
             $parts[] = 'matching "' . $query . '"';
         }
@@ -490,6 +532,26 @@ class MemberQuery
      * order it wants.  Preferred still decides between two entries of the
      * SAME type, which is what it is good for.
      */
+    /**
+     * Whether a member has a usable contact detail of one kind: present, and
+     * not just whitespace.
+     *
+     * One definition, so that "has an email address" is exactly the
+     * complement of "has no email address" rather than nearly so.  A row
+     * holding only spaces is not a way of reaching anybody.
+     */
+    private static function hasContact(string $kind): string
+    {
+        return 'EXISTS (SELECT 1
+                          FROM `' . CONTACT_TABLE . '` c
+                          JOIN `' . CONTACT_TYPE_TABLE . '` t
+                            ON t.`Contact_Type_ID` = c.`Contact_Type_ID`
+                         WHERE c.`Member_ID` = m.`Member_ID`
+                           AND t.`Kind` = \'' . $kind . '\'
+                           AND TRIM(c.`Contact`) <> \'\')';
+    }
+
+
     public static function addressSubselect(): string
     {
         return '(SELECT c.`Contact`

@@ -180,6 +180,24 @@ Page::top('Members', '', 'wide');
       </select>
     </p>
 
+    <p>
+      <label for="email">Email</label>
+      <select id="email" name="email">
+        <option value="">Any</option>
+        <option value="yes"<?= ($extra['email'] ?? '') === 'yes' ? ' selected' : '' ?>>Has one</option>
+        <option value="no"<?= $noEmailOnly ? ' selected' : '' ?>>Has none</option>
+      </select>
+    </p>
+
+    <p>
+      <label for="post">Postal address</label>
+      <select id="post" name="post">
+        <option value="">Any</option>
+        <option value="yes"<?= ($extra['post'] ?? '') === 'yes' ? ' selected' : '' ?>>Has one</option>
+        <option value="no"<?= ($extra['post'] ?? '') === 'no' ? ' selected' : '' ?>>Has none</option>
+      </select>
+    </p>
+
     <p class="filter-go">
       <button type="submit">Search</button>
       <?php if ($query !== '' || $groupIds || $status !== 'current' || $noEmailOnly || $extra): ?>
@@ -254,12 +272,6 @@ Page::top('Members', '', 'wide');
       $extra['skill'] ?? [], $extra['skillmatch'] ?? 'any', '');
   ?>
 
-  <p class="filter-extra">
-    <label>
-      <input type="checkbox" name="noemail" value="1"<?= $noEmailOnly ? ' checked' : '' ?>>
-      Only members with no email address
-    </label>
-  </p>
 </form>
 
 <?php if (!$members): ?>

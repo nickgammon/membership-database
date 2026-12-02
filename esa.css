@@ -558,3 +558,46 @@ pre.addresses {
 /* Radio buttons want the same treatment as the tick boxes. */
 label input[type="radio"] { margin-right: 0.4rem; }
 .groups-list label .hint { margin-left: 1.4rem; }
+
+/* Summary: one box per filter, laid out across the width rather than down the
+   page, because the whole value of the page is seeing them together.  auto-fit
+   rather than a fixed column count, so it reflows to one column on a phone
+   without a second media query. */
+.summary-filters { margin-bottom: 1rem; }
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.summary-panel { margin: 0; }
+.summary-panel h2 { margin-top: 0; }
+.summary-counts { width: 100%; border-collapse: collapse; }
+.summary-counts th {
+  font-weight: 400;
+  text-align: left;
+  padding: 0.2rem 0.5rem 0.2rem 0;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 1rem;
+  background: none;
+}
+.summary-counts td {
+  padding: 0.2rem 0;
+  text-align: right;
+  /* Tabular figures so the column of numbers lines up on the units. */
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.summary-counts .summary-all th,
+.summary-counts .summary-all td {
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.35rem;
+}
+.summary-counts .summary-all + tr th,
+.summary-counts .summary-all + tr td { padding-top: 0.35rem; }
+/* The row matching what the page is currently counting over. */
+.summary-counts .summary-here th a { font-weight: 600; }
+/* A zero is worth showing but not worth reading first. */
+.summary-counts .summary-zero { color: var(--ink-soft); }
