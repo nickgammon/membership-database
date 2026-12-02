@@ -236,6 +236,53 @@ null when nobody is logged in. Setting the date and leaving the old name in plac
 fresh timestamp with a stale attribution, and the record then claims somebody made a change
 they had nothing to do with. `bin/make_admin.php` did exactly that.
 
+**A save writes only the columns the editor actually changed**, and stamps
+`Modification_Date` only if something really changed. Saving a form nobody
+altered used to bump the stamp and claim an amendment that never happened.
+
+## Two people editing at once
+
+The member form posts every field, so saving it used to write every column —
+and the second of two editors quietly undid the first. `include/Baseline.php`
+is the fix: the form carries what it loaded, in hidden fields, and the save
+writes only the difference.
+
+**The comparison must be against what the form loaded, not against the row as
+it now stands.** The stale form posts the old paid-until date, which differs
+from the current row, so comparing against the current row would write it back
+— the very bug. Only the loaded value says whether this editor touched the
+field. This is the one thing to get right here.
+
+That gives three states per field, treated differently:
+
+| | |
+|---|---|
+| Not changed by this editor | left alone, whatever anybody else did to it |
+| Changed by this editor only | written |
+| Changed by both | refused, with a message naming the field and who moved it |
+
+A refusal **re-baselines on what is stored now**, so pressing Save again goes
+through: the editor has been told what they would overwrite and may insist.
+Any new conflict check must do the same, or the message is a lie and the row
+can never be saved. That was a bug in the first draft of this, for contacts.
+
+Ticked lists — groups, interests, skills — merge as two sets of deltas (what
+this editor ticked, what they un-ticked) applied to what is there now, rather
+than the submitted set replacing it. Otherwise a group added by somebody else
+is removed again by a form that never knew about it. `saveGroups()` and
+`MemberTags::save()` both take the loaded set and fall back to replacement when
+it is null, which is right for a caller with no form behind it.
+
+**A missing baseline means "write everything", never "nothing changed".** A
+form rendered before this existed, or a request made by hand, must still save;
+reading an absent baseline as "they had nothing ticked" would delete every
+group on the record.
+
+Residual limits, both accepted: two editors changing *different* fields that
+only make sense together — a leaving date and a renewal — still merge into a
+combination neither intended, and the member list's inline edits are not
+covered because there are none.
+
 ## Interests, skills and categories
 
 Interests and skills are two reference tables of identical shape with

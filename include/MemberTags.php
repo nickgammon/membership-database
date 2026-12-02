@@ -150,11 +150,22 @@ class MemberTags
      * Replace a member's entries with exactly the ids given, ignoring any that
      * are not real so a tampered form cannot create dangling links.
      */
-    public static function save(string $name, int $memberId, array $wantIds): void
+    /**
+     * Set which of these a member has, and return how many rows changed.
+     *
+     * $wasIds is what the form had ticked when it loaded.  Given it, only this
+     * editor's own ticks and un-ticks are applied, so an interest somebody
+     * else added while the form was open survives rather than being removed
+     * again by a form that never knew about it.  Given null, the submitted set
+     * replaces whatever is there, which is the old behaviour and the right one
+     * for a caller with no form behind it.
+     */
+    public static function save(string $name, int $memberId, array $wantIds,
+                                ?array $wasIds = null): int
     {
         $k = self::kind($name);
         if ($k === null) {
-            return;
+            return 0;
         }
 
         $valid = array_map('intval', Database::fetchList(
@@ -162,8 +173,16 @@ class MemberTags
         ));
         $want = array_values(array_intersect(array_map('intval', $wantIds), $valid));
         $have = self::forMember($name, $memberId);
+        $was  = $wasIds === null ? null : array_map('intval', $wasIds);
 
-        foreach (array_diff($want, $have) as $add) {
+        $wantAdded   = $was === null ? $want : array_diff($want, $was);
+        $wantRemoved = $was === null ? $have : array_diff($was, $want);
+
+        $toAdd    = array_diff($wantAdded, $have);
+        $toRemove = array_diff(array_intersect($wantRemoved, $have), $want);
+        $changed  = 0;
+
+        foreach ($toAdd as $add) {
             Database::insert($k['link'], [
                 'Member_ID'     => $memberId,
                 $k['key']       => $add,
@@ -171,14 +190,18 @@ class MemberTags
                 'Created_By'    => Auth::memberId(),
                 'Created_IP'    => clientIp(),
             ]);
+            $changed++;
         }
 
-        foreach (array_diff($have, $want) as $remove) {
+        foreach ($toRemove as $remove) {
             Database::execute(
                 'DELETE FROM `' . $k['link'] . '` WHERE `Member_ID` = ? AND `' . $k['key'] . '` = ?',
                 [$memberId, $remove]
             );
+            $changed++;
         }
+
+        return $changed;
     }
 
 

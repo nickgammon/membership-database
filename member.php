@@ -11,6 +11,7 @@
  */
 require_once __DIR__ . '/include/bootstrap.php';
 require_once __DIR__ . '/include/MemberTags.php';
+require_once __DIR__ . '/include/Baseline.php';
 
 Auth::requireLogin();
 
@@ -318,45 +319,117 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // discard the good phone number typed in the same form.
         $contactRows = collectContacts($contactTypes, $errors);
 
-        if (!$errors) {
-            $core = [
-                'Given_Name'        => $given,
-                'Family_Name'       => $family,
-                'Organisation'      => $org !== '' ? $org : null,
-                'Date_Joined'       => $joined,
-                'Date_Left'         => $left,
-                'Paid_Until'        => $paidUntil,
-                'Welcome_Pack_Sent' => $welcomePack,
-                'Category_ID'       => $categoryId,
-                'Notes'             => $notes !== '' ? $notes : null,
-                'Modification_Date' => nowSql(),
-                'Modified_By'       => Auth::memberId(),
-                'Modified_IP'       => clientIp(),
-            ];
+        // What the form loaded.  Only the difference between that and what
+        // came back is written, so two people with the same record open no
+        // longer undo each other's work: see include/Baseline.php.
+        $was       = Baseline::posted();
+        $wasGroups = Baseline::postedIds('groups');
+        $wasTags   = [
+            'interest' => Baseline::postedIds('interests'),
+            'skill'    => Baseline::postedIds('skills'),
+        ];
 
-            $newId = Database::transaction(function () use (
-                $core, $id, $isNew, $wantGroups, $contactRows, $wantTags
+        $core = [
+            'Given_Name'        => $given,
+            'Family_Name'       => $family,
+            'Organisation'      => $org !== '' ? $org : null,
+            'Date_Joined'       => $joined,
+            'Date_Left'         => $left,
+            'Paid_Until'        => $paidUntil,
+            'Welcome_Pack_Sent' => $welcomePack,
+            'Category_ID'       => $categoryId,
+            'Notes'             => $notes !== '' ? $notes : null,
+        ];
+
+        // Without a baseline — a form rendered before this existed, or a new
+        // member — every column is written, as it always was.
+        $changes = $core;
+
+        if (!$errors && !$isNew && $was !== null) {
+            $current = Database::fetchOne(
+                'SELECT * FROM `' . MEMBER_TABLE . '` WHERE `Member_ID` = ?', [$id]) ?: [];
+
+            $changes = Baseline::changes($was, $core);
+
+            // A field this editor changed that somebody else has also moved
+            // is a real disagreement.  Refuse the save and say what it would
+            // overwrite, rather than picking a winner in silence.
+            $clashes = Baseline::conflicts($was, $changes, $current);
+            $byWhom  = memberName($current['Modified_By'] ?? null);
+
+            foreach ($clashes as $column => $c) {
+                $errors[] = sprintf(
+                    'The %s was changed to %s %s while you had this record open, so '
+                    . 'your %s has not been saved. Press Save again to overwrite '
+                    . 'theirs, or reload the page to keep it.',
+                    Baseline::LABELS[$column] ?? $column,
+                    describeValue($column, $c['theirs'], $allCategories),
+                    $byWhom === null ? 'by somebody else' : 'by ' . $byWhom,
+                    describeValue($column, $c['mine'], $allCategories)
+                );
+            }
+
+            foreach (contactClashes($id, $contactRows) as $message) {
+                $errors[] = $message;
+                $clashes['contact'] = true;
+            }
+
+            if ($clashes) {
+                // Re-baseline on what is stored now, so pressing Save again
+                // goes through.  They have been told what they would be
+                // overwriting and may legitimately insist.
+                $was = Baseline::ofMember($current);
+            }
+        }
+
+        if (!$errors) {
+            [$newId, $touched] = Database::transaction(function () use (
+                $core, $changes, $id, $isNew, $wantGroups, $wasGroups,
+                $contactRows, $wantTags, $wasTags
             ) {
+                $touched = 0;
+
                 if ($isNew) {
                     $core['Creation_Date'] = nowSql();
                     $core['Created_By']    = Auth::memberId();
                     $core['Created_IP']    = clientIp();
                     $memberId = Database::insert(MEMBER_TABLE, $core);
+                    $touched++;
                 } else {
                     $memberId = $id;
-                    Database::update(MEMBER_TABLE, $core, '`Member_ID` = ?', [$memberId]);
                 }
 
-                saveGroups($memberId, $wantGroups);
-                applyContacts($memberId, $contactRows);
+                // The children first, because whether the member row needs an
+                // amendment stamp depends on whether they changed anything.
+                $touched += saveGroups($memberId, $wantGroups, $wasGroups);
+                $touched += applyContacts($memberId, $contactRows);
                 foreach ($wantTags as $kind => $ids) {
-                    MemberTags::save($kind, $memberId, $ids);
+                    $touched += MemberTags::save($kind, $memberId, $ids, $wasTags[$kind] ?? null);
                 }
 
-                return $memberId;
+                // Stamp only a real amendment.  Saving a form nobody altered
+                // used to bump the stamp and claim a change that never
+                // happened; a contact or a group counts, since those are part
+                // of the record as the editor sees it.
+                if (!$isNew && ($changes || $touched > 0)) {
+                    Database::update(MEMBER_TABLE, $changes + [
+                        'Modification_Date' => nowSql(),
+                        'Modified_By'       => Auth::memberId(),
+                        'Modified_IP'       => clientIp(),
+                    ], '`Member_ID` = ?', [$memberId]);
+                    $touched++;
+                }
+
+                return [$memberId, $touched];
             });
 
-            Auth::audit($isNew ? 'member_added' : 'member_changed', 'Member ' . $newId);
+            if ($touched === 0) {
+                setFlash('Nothing had changed, so nothing was saved.');
+                redirect('member.php?id=' . $newId);
+            }
+
+            Auth::audit($isNew ? 'member_added' : 'member_changed',
+                        'Member ' . $newId . ($isNew ? '' : ': ' . describeChanges($changes)));
             setFlash($isNew ? 'Member added.' : 'Changes saved.');
             redirect('member.php?id=' . $newId);
         }
@@ -381,13 +454,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 /**
  * Replace a member's group memberships with exactly the ones given.
  */
-function saveGroups(int $memberId, array $wantGroups): void
+/**
+ * Put a member in the groups that were ticked.
+ *
+ * $was is what the form had ticked when it loaded.  With it, only this
+ * editor's own ticks and un-ticks are applied, so a group somebody else added
+ * meanwhile is not removed again by a form that never knew about it.  Without
+ * it the submitted set simply replaces what is there, as it used to.
+ *
+ * Returns how many rows it actually changed, which is how the caller knows
+ * whether the record deserves an amendment stamp.
+ */
+function saveGroups(int $memberId, array $wantGroups, ?array $was = null): int
 {
     $have = array_map('intval', Database::fetchList(
         'SELECT `Group_ID` FROM `' . MEMBER_GROUP_TABLE . '` WHERE `Member_ID` = ?', [$memberId]
     ));
 
-    foreach (array_diff($wantGroups, $have) as $add) {
+    $wantAdded   = $was === null ? $wantGroups : array_diff($wantGroups, $was);
+    $wantRemoved = $was === null ? $have       : array_diff($was, $wantGroups);
+
+    $toAdd    = array_diff($wantAdded, $have);          // not already there
+    $toRemove = array_intersect($wantRemoved, $have);   // there to be removed
+    $toRemove = array_diff($toRemove, $wantGroups);     // never a ticked one
+    $changed  = 0;
+
+    foreach ($toAdd as $add) {
         Database::insert(MEMBER_GROUP_TABLE, [
             'Member_ID'     => $memberId,
             'Group_ID'      => $add,
@@ -395,17 +487,21 @@ function saveGroups(int $memberId, array $wantGroups): void
             'Created_By'    => Auth::memberId(),
             'Created_IP'    => clientIp(),
         ]);
+        $changed++;
     }
 
-    foreach (array_diff($have, $wantGroups) as $remove) {
+    foreach ($toRemove as $remove) {
         Database::execute(
             'DELETE FROM `' . MEMBER_GROUP_TABLE . '` WHERE `Member_ID` = ? AND `Group_ID` = ?',
             [$memberId, $remove]
         );
+        $changed++;
         // A group that grants access may just have been taken away, so end
         // that member's sessions rather than leaving them logged in.
         Auth::revokeAll($memberId);
     }
+
+    return $changed;
 }
 
 
@@ -437,6 +533,13 @@ function collectContacts(array $contactTypes, array &$errors): array
     $newTypes  = (array) ($_POST['new_contact_type'] ?? []);
     $newValues = (array) ($_POST['new_contact'] ?? []);
 
+    // What each row held when the form loaded, so an untouched row is left
+    // alone however it may have changed since.
+    $wasValues = (array) ($_POST['was_contact'] ?? []);
+    $wasTypes  = (array) ($_POST['was_contact_type'] ?? []);
+    $wasPref   = (array) ($_POST['was_preferred'] ?? []);
+    $hasWas    = isset($_POST['was_contact']);
+
     $rows = [];
 
     foreach ($values as $cid => $raw) {
@@ -450,7 +553,12 @@ function collectContacts(array $contactTypes, array &$errors): array
             isset($preferred[$cid]) ? 1 : 0,
             isset($remove[$cid]),
             $byId,
-            $errors
+            $errors,
+            $hasWas ? [
+                'Contact'         => (string) ($wasValues[$cid] ?? ''),
+                'Contact_Type_ID' => (int) ($wasTypes[$cid] ?? 0),
+                'Preferred'       => (int) ($wasPref[$cid] ?? 0),
+            ] : null
         );
     }
 
@@ -465,7 +573,8 @@ function collectContacts(array $contactTypes, array &$errors): array
             0,
             false,
             $byId,
-            $errors
+            $errors,
+            null                             // a new row has no baseline
         );
     }
 
@@ -478,12 +587,14 @@ function collectContacts(array $contactTypes, array &$errors): array
  * that both are held to the same rules.
  */
 function contactRow(?int $cid, int $typeId, string $raw, int $isPreferred,
-                     bool $delete, array $typesById, array &$errors): array
+                     bool $delete, array $typesById, array &$errors,
+                     ?array $was = null): array
 {
     $type = $typesById[$typeId] ?? null;
 
     $row = [
         'Contact_ID'      => $cid,
+        'Was'             => $was,             // as the form loaded it
         'Contact_Type_ID' => $typeId,
         'Contact'         => trim($raw),       // as typed, for redisplay
         'Clean'           => null,             // what to store
@@ -525,8 +636,17 @@ function contactRow(?int $cid, int $typeId, string $raw, int $isPreferred,
  * Write the checked rows: delete the ones emptied or ticked for removal,
  * update the ones that changed, insert the new ones.
  */
-function applyContacts(int $memberId, array $rows): void
+/**
+ * Write the contact rows, and return how many were actually touched.
+ *
+ * A row is written only where this editor changed it, judged against what the
+ * form loaded rather than against the row as it now stands — the whole point
+ * being that the form may be posting a value somebody else has since moved on.
+ */
+function applyContacts(int $memberId, array $rows): int
 {
+    $changed = 0;
+
     $existing = [];
     foreach (Database::fetchAll(
         'SELECT * FROM `' . CONTACT_TABLE . '` WHERE `Member_ID` = ?', [$memberId]
@@ -540,6 +660,7 @@ function applyContacts(int $memberId, array $rows): void
             if ($row['Clean'] === null || $row['Clean'] === '') {
                 continue;
             }
+            $changed++;
             Database::insert(CONTACT_TABLE, [
                 'Member_ID'       => $memberId,
                 'Contact_Type_ID' => $row['Contact_Type_ID'],
@@ -552,20 +673,23 @@ function applyContacts(int $memberId, array $rows): void
             continue;
         }
 
-        $cid = (int) $row['Contact_ID'];
-        $was = $existing[$cid] ?? null;
-        if ($was === null) {
+        $cid    = (int) $row['Contact_ID'];
+        $stored = $existing[$cid] ?? null;
+        if ($stored === null) {
             continue;                        // deleted by somebody else meanwhile
         }
 
         if ($row['Delete'] || $row['Clean'] === '') {
             Database::execute('DELETE FROM `' . CONTACT_TABLE . '` WHERE `Contact_ID` = ?', [$cid]);
+            $changed++;
             continue;
         }
 
-        if ($row['Clean'] !== $was['Contact']
-            || $row['Contact_Type_ID'] !== (int) $was['Contact_Type_ID']
-            || $row['Preferred'] !== (int) $was['Preferred']) {
+        // Against the baseline where the form carried one, against the stored
+        // row otherwise.
+        $base = $row['Was'] ?? $stored;
+
+        if (!contactRowSame($row, $base)) {
             Database::update(CONTACT_TABLE, [
                 'Contact'           => $row['Clean'],
                 'Contact_Type_ID'   => $row['Contact_Type_ID'],
@@ -574,10 +698,91 @@ function applyContacts(int $memberId, array $rows): void
                 'Modified_By'       => Auth::memberId(),
                 'Modified_IP'       => clientIp(),
             ], '`Contact_ID` = ?', [$cid]);
+            $changed++;
         }
     }
 
+    // Not counted: this only tidies what the writes above imply, and
+    // counting it would stamp a record nobody actually amended.
     enforceOnePreferredPerType($memberId);
+
+    return $changed;
+}
+
+
+/**
+ * Does a submitted contact row hold what $base holds?  $base is either the
+ * baseline the form carried or the row as stored.
+ */
+function contactRowSame(array $row, array $base): bool
+{
+    return (string) $row['Clean'] === (string) $base['Contact']
+        && (int) $row['Contact_Type_ID'] === (int) $base['Contact_Type_ID']
+        && (int) $row['Preferred'] === (int) $base['Preferred'];
+}
+
+
+/**
+ * Contact rows this editor changed that somebody else has changed too.
+ * Returns a message for each; an empty list means the save may proceed.
+ *
+ * Takes $rows by reference to re-baseline the rows that clashed on what is
+ * stored now, so that pressing Save again goes through — which is what the
+ * message tells the editor to do, and it has to be true.
+ */
+function contactClashes(int $memberId, array &$rows): array
+{
+    $stored = [];
+    foreach (Database::fetchAll(
+        'SELECT c.*, t.`Description`
+           FROM `' . CONTACT_TABLE . '` c
+           JOIN `' . CONTACT_TYPE_TABLE . '` t ON t.`Contact_Type_ID` = c.`Contact_Type_ID`
+          WHERE c.`Member_ID` = ?', [$memberId]
+    ) as $row) {
+        $stored[(int) $row['Contact_ID']] = $row;
+    }
+
+    $messages = [];
+
+    foreach ($rows as $i => $row) {
+        $was = $row['Was'] ?? null;
+        if ($row['Contact_ID'] === null || $was === null) {
+            continue;                        // a new row cannot clash
+        }
+
+        $now = $stored[(int) $row['Contact_ID']] ?? null;
+        if ($now === null) {
+            continue;                        // deleted meanwhile; handled below
+        }
+
+        // Untouched by this editor, so whatever happened to it is not our
+        // business.  Removing a row is not a clash either: it goes either way.
+        if (contactRowSame($row, $was) || $row['Delete'] || $row['Clean'] === '') {
+            continue;
+        }
+
+        $stored_as_row = ['Clean'           => $now['Contact'],
+                          'Contact_Type_ID' => $now['Contact_Type_ID'],
+                          'Preferred'       => $now['Preferred']];
+
+        if (!contactRowSame($stored_as_row, $was)) {
+            $rows[$i]['Was'] = [
+                'Contact'         => $now['Contact'],
+                'Contact_Type_ID' => (int) $now['Contact_Type_ID'],
+                'Preferred'       => (int) $now['Preferred'],
+            ];
+            $messages[] = sprintf(
+                'The %s was changed to "%s" by somebody else while you had this '
+                . 'record open, so your "%s" has not been saved. Press Save again to '
+                . 'overwrite theirs, or reload the page to keep it.',
+                lcfirst((string) $now['Description']),
+                $now['Contact'],
+                $row['Clean']
+            );
+        }
+    }
+
+    return $messages;
 }
 
 
@@ -598,6 +803,74 @@ function applyContacts(int $memberId, array $rows): void
  * promoted — an editor who adds one address and ticks nothing still ends up
  * with a record the mailing lists can use.
  */
+/**
+ * A member's name, for an audit line or a message about who changed what.
+ */
+function memberName(?int $memberId): ?string
+{
+    if ($memberId === null) {
+        return null;
+    }
+
+    $name = Database::fetchColumn(
+        'SELECT TRIM(CONCAT(COALESCE(`Given_Name`, \'\'), \' \',
+                            COALESCE(`Family_Name`, \'\')))
+           FROM `' . MEMBER_TABLE . '` WHERE `Member_ID` = ?',
+        [$memberId]
+    );
+
+    return ($name === null || $name === '') ? null : (string) $name;
+}
+
+
+/**
+ * One member column's value, worded for a message rather than for storage.
+ */
+function describeValue(string $column, mixed $value, array $categories): string
+{
+    if ($value === null || $value === '') {
+        return 'blank';
+    }
+
+    if ($column === 'Category_ID') {
+        foreach ($categories as $c) {
+            if ((int) $c['Category_ID'] === (int) $value) {
+                return '"' . $c['Name'] . '"';
+            }
+        }
+        return 'another category';
+    }
+
+    if (in_array($column, ['Date_Joined', 'Date_Left', 'Paid_Until', 'Welcome_Pack_Sent'], true)) {
+        return showDate((string) $value);
+    }
+
+    $flat = trim(preg_replace('/\s+/', ' ', (string) $value));
+    if (mb_strlen($flat) > 60) {
+        $flat = mb_substr($flat, 0, 57) . '...';
+    }
+    return '"' . $flat . '"';
+}
+
+
+/**
+ * Which columns a save actually altered, for the audit log.  "Member 12"
+ * on its own never said what had been done to member 12.
+ */
+function describeChanges(array $changes): string
+{
+    if (!$changes) {
+        return 'contacts, groups or tags only';
+    }
+
+    $names = [];
+    foreach (array_keys($changes) as $column) {
+        $names[] = Baseline::LABELS[$column] ?? $column;
+    }
+    return implode(', ', $names);
+}
+
+
 function enforceOnePreferredPerType(int $memberId): void
 {
     $rows = Database::fetchAll(
@@ -699,6 +972,24 @@ $memberGroupIds = $isNew ? [] : array_map('intval', Database::fetchList(
     'SELECT `Group_ID` FROM `' . MEMBER_GROUP_TABLE . '` WHERE `Member_ID` = ?', [$id]
 ));
 
+// The baseline this form will carry, so that saving it writes only what the
+// editor changes.  Three cases, in this order of precedence:
+//
+//   - after a clash, the record as it now stands, so a second Save goes
+//     through once they have been told what they are overwriting;
+//   - after any other rejected save, whatever the form arrived with, which
+//     must survive unchanged or the redisplayed form would treat the
+//     editor's own unsaved typing as the starting point;
+//   - otherwise the record as just loaded.
+//
+// $was is only set when the save action ran, hence the null coalescing.
+$formBaseline = $was ?? Baseline::posted() ?? Baseline::ofMember($member ?? []);
+$formSets = [
+    'groups'    => Baseline::postedIds('groups')    ?? $memberGroupIds,
+    'interests' => Baseline::postedIds('interests') ?? $memberTagIds['interest'],
+    'skills'    => Baseline::postedIds('skills')    ?? $memberTagIds['skill'],
+];
+
 // Posted-but-rejected group ticks should survive a validation error.
 if ($errors && isset($_POST['groups'])) {
     $memberGroupIds = array_map('intval', (array) $_POST['groups']);
@@ -724,6 +1015,7 @@ Page::top($isNew ? 'Add a member' : $title, '');
 <form method="post" action="member.php<?= $isNew ? '' : '?id=' . $id ?>" class="record">
   <?= csrfField() ?>
   <input type="hidden" name="action" value="save">
+<?= Baseline::hidden($formBaseline, $formSets) ?>
 
   <fieldset>
     <legend>Details</legend>
@@ -811,12 +1103,7 @@ Page::top($isNew ? 'Add a member' : $title, '');
                        : ($member['Created_IP'] ?? null);
         $stampWord = ($member['Modification_Date'] ?? null) !== null ? 'Last amended' : 'Created';
 
-        $stampName = $stampWho === null ? null : Database::fetchColumn(
-            'SELECT TRIM(CONCAT(COALESCE(`Given_Name`, \'\'), \' \',
-                                COALESCE(`Family_Name`, \'\')))
-               FROM `' . MEMBER_TABLE . '` WHERE `Member_ID` = ?',
-            [$stampWho]
-        );
+        $stampName = memberName($stampWho === null ? null : (int) $stampWho);
       ?>
       <?php if ($stampWhen !== null): ?>
         <?php
@@ -857,9 +1144,24 @@ Page::top($isNew ? 'Add a member' : $title, '');
             $kind = (string) ($c['Kind'] ?? 'other');
             $val  = (string) $c['Contact'];
             $err  = $c['Error'] ?? null;
+
+            // What this row held when the form loaded: the row itself on a
+            // fresh load, and the baseline it arrived with after a rejected
+            // save, where $val is the editor's own typing instead.
+            $cwas = is_array($c['Was'] ?? null) ? $c['Was'] : [
+                'Contact'         => $val,
+                'Contact_Type_ID' => $c['Contact_Type_ID'],
+                'Preferred'       => $c['Preferred'],
+            ];
           ?>
           <tr<?= $err ? ' class="row-error"' : '' ?>>
             <td>
+              <input type="hidden" name="was_contact[<?= $cid ?>]"
+                     value="<?= he((string) $cwas['Contact']) ?>">
+              <input type="hidden" name="was_contact_type[<?= $cid ?>]"
+                     value="<?= (int) $cwas['Contact_Type_ID'] ?>">
+              <input type="hidden" name="was_preferred[<?= $cid ?>]"
+                     value="<?= (int) $cwas['Preferred'] ?>">
               <select name="contact_type[<?= $cid ?>]">
                 <?php foreach ($contactTypes as $t): ?>
                   <option value="<?= (int) $t['Contact_Type_ID'] ?>"

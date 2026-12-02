@@ -195,6 +195,37 @@ semicolon separators (Outlook wants semicolons); and names included as
 `"Dr Keith Mortlake" <k@example.com>` or bare addresses. Names carry the
 member's salutation when they have one.
 
+## Two people editing the same member
+
+The committee can all have the same record open without treading on each
+other. A save writes only the fields that editor actually changed, so the
+secretary saving a phone number no longer puts back the paid-until date as it
+stood when her page loaded. Groups, interests and skills work the same way:
+what you ticked and un-ticked is applied, so a group somebody else added while
+your page was open stays added.
+
+Where two people really have changed the *same* field, the save stops and says
+so, naming the field, the value now stored and who put it there:
+
+> The paid-until date was changed to 30 Jun 2030 by Keith Mortlake while you
+> had this record open, so your 30 Jun 2031 has not been saved. Press Save
+> again to overwrite theirs, or reload the page to keep it.
+
+Nothing is lost either way: your typing is still in the form, and pressing
+Save a second time goes through now that you know what you are overwriting.
+The same applies to a single contact detail that two people have edited.
+
+A side effect worth knowing: saving a form you did not change now says
+"Nothing had changed, so nothing was saved" and leaves the amendment stamp
+alone, rather than recording an amendment that never happened. The audit log
+also names the fields that changed instead of only the member number.
+
+What this does **not** catch is two sensible changes that contradict each
+other — somebody recording that a member has left while somebody else renews
+their subscription. Each is written, because they are different fields, and the
+result is a member who has both left and paid. No automatic rule can tell that
+from a legitimate pair of edits.
+
 ## Appearance
 
 Each member chooses light, dark, or follow-the-device on their account page.
