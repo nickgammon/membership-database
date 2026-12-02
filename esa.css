@@ -481,12 +481,21 @@ pre.addresses {
 
 /* "Last amended by David on 5 Aug 2026 at 7:21pm" — the Access form shows
    the same thing at the foot of the member details. */
+/* Sits at the foot of the member details, as the society's own form does.
+   A rule above it and the values in full contrast, because it was easy to
+   scroll past when it was grey text adrift below the Save button. */
 .saved-stamp {
   color: var(--ink-soft);
   font-size: 0.85rem;
-  margin: -0.5rem 0 1.25rem;
+  margin: 0.25rem 0 0;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
 }
-.saved-stamp strong { color: var(--ink); }
+.saved-stamp strong { color: var(--ink); font-weight: 600; }
+.saved-label {
+  font-weight: 600;
+  color: var(--ink);
+}
 .hint-inline { color: var(--ink-soft); }
 
 /* Payments */

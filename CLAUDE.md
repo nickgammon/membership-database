@@ -225,6 +225,17 @@ one filter turns a link between pages into a wider selection than the wording pr
 is exactly how the email list's "print labels for those who missed out" came to print labels
 for everybody.
 
+## Who changed what
+
+`clientIp()` records the literal string `cli` when there is no remote address, which is to
+say a command-line script rather than a browser. The member page spells that out rather
+than printing "from cli" at a committee member.
+
+**A script that stamps `Modification_Date` must stamp `Modified_By` too**, explicitly to
+null when nobody is logged in. Setting the date and leaving the old name in place pairs a
+fresh timestamp with a stale attribution, and the record then claims somebody made a change
+they had nothing to do with. `bin/make_admin.php` did exactly that.
+
 ## Interests, skills and categories
 
 Interests and skills are two reference tables of identical shape with

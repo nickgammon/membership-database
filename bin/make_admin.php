@@ -140,6 +140,11 @@ Database::transaction(function () use ($memberId, $username, $password, $group) 
         'Failed_Logins'     => 0,
         'Date_Left'         => null,
         'Modification_Date' => nowSql(),
+        // Explicitly nobody: this runs from a shell with no logged-in
+        // member.  Leaving the previous Modified_By in place would pair a
+        // fresh timestamp with a stale name, and the record would claim
+        // somebody made a change they had nothing to do with.
+        'Modified_By'       => null,
         'Modified_IP'       => 'cli',
     ], '`Member_ID` = ?', [$memberId]);
 

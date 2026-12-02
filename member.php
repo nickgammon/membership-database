@@ -794,6 +794,50 @@ Page::top($isNew ? 'Add a member' : $title, '');
       <label for="notes">Notes</label>
       <textarea id="notes" name="notes" rows="4"><?= he($member['Notes'] ?? '') ?></textarea>
     </p>
+
+    <?php if (!$isNew): ?>
+      <?php
+        // Who last touched this record, and when.  Falls back to the creation
+        // stamp for a record nobody has edited since; the demonstration data
+        // was loaded from the command line, so those show no name.
+        $stampWhen = $member['Modification_Date'] ?? $member['Creation_Date'] ?? null;
+        $stampWho  = ($member['Modification_Date'] ?? null) !== null
+                       ? ($member['Modified_By'] ?? null)
+                       : ($member['Created_By'] ?? null);
+        $stampIP   = ($member['Modification_Date'] ?? null) !== null
+                       ? ($member['Modified_IP'] ?? null)
+                       : ($member['Created_IP'] ?? null);
+        $stampWord = ($member['Modification_Date'] ?? null) !== null ? 'Last amended' : 'Created';
+
+        $stampName = $stampWho === null ? null : Database::fetchColumn(
+            'SELECT TRIM(CONCAT(COALESCE(`Given_Name`, \'\'), \' \',
+                                COALESCE(`Family_Name`, \'\')))
+               FROM `' . MEMBER_TABLE . '` WHERE `Member_ID` = ?',
+            [$stampWho]
+        );
+      ?>
+      <?php if ($stampWhen !== null): ?>
+        <?php
+          // clientIp() records the literal 'cli' when there is no remote
+          // address, which is to say the change came from a command-line
+          // script rather than a browser.  Spell that out: "from cli" means
+          // nothing to a committee member.
+          $fromCli = $stampIP === 'cli';
+        ?>
+        <p class="saved-stamp">
+          <span class="saved-label"><?= he($stampWord) ?></span>
+          <?php if ($stampName): ?>
+            by <strong><?= he($stampName) ?></strong>
+          <?php elseif ($fromCli): ?>
+            by a <strong>command-line script</strong>
+          <?php endif; ?>
+          on <strong><?= he(date('j M Y \a\t g:ia', strtotime($stampWhen))) ?></strong>
+          <?php if ($stampIP && !$fromCli): ?>
+            <span class="hint-inline">from <?= he($stampIP) ?></span>
+          <?php endif; ?>
+        </p>
+      <?php endif; ?>
+    <?php endif; ?>
   </fieldset>
 
   <fieldset>
@@ -947,37 +991,6 @@ Page::top($isNew ? 'Add a member' : $title, '');
     <a class="clear" href="members.php">Cancel</a>
   </p>
 </form>
-
-<?php if (!$isNew): ?>
-  <?php
-    // Who last touched this record, and when.  The columns were there from
-    // the start; this is the first thing to show them.  Falls back to the
-    // creation stamp for a record nobody has edited since.
-    $stampWho  = $member['Modified_By'] ?? $member['Created_By'] ?? null;
-    $stampWhen = $member['Modification_Date'] ?? $member['Creation_Date'] ?? null;
-    $stampWord = ($member['Modification_Date'] ?? null) !== null ? 'Last amended' : 'Created';
-
-    $stampName = null;
-    if ($stampWho !== null) {
-        $stampName = Database::fetchColumn(
-            'SELECT TRIM(CONCAT(COALESCE(`Given_Name`, \'\'), \' \',
-                                COALESCE(`Family_Name`, \'\')))
-               FROM `' . MEMBER_TABLE . '` WHERE `Member_ID` = ?',
-            [$stampWho]
-        );
-    }
-  ?>
-  <?php if ($stampWhen !== null): ?>
-    <p class="saved-stamp">
-      <?= he($stampWord) ?>
-      <?php if ($stampName): ?>by <strong><?= he($stampName) ?></strong><?php endif; ?>
-      on <?= he(date('j M Y \a\t g:ia', strtotime($stampWhen))) ?>
-      <?php if (!empty($member['Modified_IP'] ?? $member['Created_IP'])): ?>
-        <span class="hint-inline">from <?= he($member['Modified_IP'] ?? $member['Created_IP']) ?></span>
-      <?php endif; ?>
-    </p>
-  <?php endif; ?>
-<?php endif; ?>
 
 <?php if (!$isNew): ?>
 
