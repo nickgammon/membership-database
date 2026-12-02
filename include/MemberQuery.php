@@ -17,6 +17,7 @@ class MemberQuery
      * types page offers exactly this list.
      */
     public const KINDS = [
+        'salutation' => 'Salutation — goes before the name on labels',
         'email'   => 'Email address — feeds email lists',
         'phone'   => 'Phone number — shown in the Phone column',
         'address' => 'Postal address — used for printing labels',
@@ -260,6 +261,25 @@ class MemberQuery
 
 
     /**
+     * The sub-select that picks one member's salutation.
+     *
+     * Same shape and ordering as addressSubselect(): the contact type's own
+     * order decides first, so a society with both "Salutation" and "Title"
+     * controls which wins by reordering them, and the Preferred tick only
+     * breaks a tie between two entries of the same type.
+     */
+    public static function salutationSubselect(): string
+    {
+        return '(SELECT c.`Contact`
+                   FROM `' . CONTACT_TABLE . '` c
+                   JOIN `' . CONTACT_TYPE_TABLE . '` t ON t.`Contact_Type_ID` = c.`Contact_Type_ID`
+                  WHERE c.`Member_ID` = m.`Member_ID` AND t.`Kind` = \'salutation\'
+                  ORDER BY t.`Sort_Order`, c.`Preferred` DESC, c.`Contact_ID`
+                  LIMIT 1)';
+    }
+
+
+    /**
      * The postcode in a free-text address: the last four-digit number in it.
      * Australian postcodes are always four digits and always last, so this is
      * reliable for local addresses and simply finds nothing for overseas ones,
@@ -287,6 +307,14 @@ class MemberQuery
 
         $name = trim(($member['Given_Name'] ?? '') . ' ' . ($member['Family_Name'] ?? ''));
         $org  = trim((string) ($member['Organisation'] ?? ''));
+
+        // "Dr John Smith".  Only in front of a person's name: a salutation on
+        // an institutional member, which has no personal name at all, would
+        // read as nonsense.
+        $salutation = trim((string) ($member['Salutation'] ?? ''));
+        if ($salutation !== '' && $name !== '') {
+            $name = $salutation . ' ' . $name;
+        }
 
         if ($name !== '') {
             $lines[] = $name;

@@ -36,13 +36,15 @@ $people = [
      ['Administrator', 'Secretary']],
 
     ['Keith',    'Mortlake', null,                              '1994-03-12', null,
-     ['Email address' => 'kmortlake@example.com', 'Home phone' => '03 9876 5432',
+     ['Salutation' => 'Dr',
+      'Email address' => 'kmortlake@example.com', 'Home phone' => '03 9876 5432',
       'Postal address' => "PO Box 221\nCanterbury VIC 3126",
       'Web URL' => 'https://example.com/mortlake-ephemera'],
      ['Administrator', 'Treasurer']],
 
     ['Annetta',  'Beaumaris', null,                             '2018-11-02', null,
-     ['Email address' => 'annetta.b@example.com', 'Mobile phone' => '0499 111 222',
+     ['Salutation' => 'Professor',
+      'Email address' => 'annetta.b@example.com', 'Mobile phone' => '0499 111 222',
       'Street address' => "7/92 Glenferrie Road\nHawthorn VIC 3122"],
      ['Newsletter contributor', 'Volunteer']],
 

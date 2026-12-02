@@ -75,6 +75,7 @@ text and safe to rename at any time. The kinds live in `MemberQuery::KINDS`:
 
 | Kind | What it makes happen |
 |---|---|
+| `salutation` | Goes in front of the name on a mailing label — "Dr John Smith" |
 | `email` | Feeds email lists; shown in the Email column |
 | `phone` | Shown in the Phone column |
 | `address` | What the label printer looks for; the type's order decides which one |
@@ -155,6 +156,13 @@ The geometry of each kind of label sheet is a row in `esa_label`, every
 measurement in millimetres, seeded with the common Avery A4 stationery.
 `label_setup.php` edits it, because label printing never works first time and
 the fix is almost always a millimetre or two on the top or left margin.
+
+**Salutations.** A member with a `salutation` contact detail gets it in front of their name:
+"Dr Keith Mortlake". It is a contact type rather than a member column because most members
+have none, and because a society wanting two (a salutation and a post-nominal) should not need
+a schema change. Nothing is validated — "The Hon", "Rev Dr" and "Sister" are all legitimate
+and there is no useful rule to impose. It is only prepended to a *personal* name, so an
+institutional member is unaffected.
 
 **Which address gets printed.** A member may have both a postal and a street
 address. The **contact type's Sort_Order decides**, which is why Postal address

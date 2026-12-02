@@ -182,6 +182,7 @@ The kinds live in `MemberQuery::KINDS`:
 
 | Kind | What it makes happen |
 |---|---|
+| `salutation` | Goes in front of the name on a mailing label; no validation |
 | `email` | Feeds email lists; shown in the Email column |
 | `phone` | Shown in the Phone column |
 | `address` | What the label printer looks for |
