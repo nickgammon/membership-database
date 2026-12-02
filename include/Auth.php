@@ -237,6 +237,9 @@ class Auth
     {
         $vague = 'That username and password combination was not recognised.';
 
+        // Both ends: hash() tidies on the way in, so verifying must tidy too.
+        $password = self::tidyPassword($password);
+
         if ($username === '' || $password === '') {
             $error = 'Please give both a username and a password.';
             return false;
@@ -424,6 +427,31 @@ class Auth
      * Reject passwords that are too easy.  Length is the only rule that
      * genuinely helps, so that is the only rule.
      */
+    /**
+     * Tidy a password as typed.  Leading and trailing spaces are dropped,
+     * everywhere a password is read — both when setting one and when logging
+     * in — so the two cannot disagree.
+     *
+     * A space on the end is invisible, and arrives by accident: a trailing
+     * space in a pasted value, or the space bar caught on the way to Enter.
+     * Keeping it means a password that looks right is rejected with no way to
+     * see why, which is exactly the complaint that prompted this.  Spaces in
+     * the middle are left alone, since those were plainly meant.
+     *
+     * Deliberately not a plain trim(): trim() works on bytes, so adding the
+     * non-breaking space to its character list would chop the second byte off
+     * a password ending in an accented letter.  The pattern is UTF-8 aware;
+     * for the rare input that is not valid UTF-8 the match fails and the plain
+     * trim is the fallback, where there is no multi-byte character to damage.
+     */
+    public static function tidyPassword(string $password): string
+    {
+        $tidied = preg_replace('/^[\s\x{00A0}]+|[\s\x{00A0}]+$/u', '', $password);
+
+        return $tidied === null ? trim($password) : $tidied;
+    }
+
+
     public static function passwordProblem(string $password): ?string
     {
         if (strlen($password) < 10) {
@@ -438,7 +466,7 @@ class Auth
 
     public static function hash(string $password): string
     {
-        return password_hash($password, PASSWORD_DEFAULT);
+        return password_hash(self::tidyPassword($password), PASSWORD_DEFAULT);
     }
 
 

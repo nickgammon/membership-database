@@ -164,8 +164,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // -----------------------------------------------------------------
     if ($action === 'set_login' && !$isNew) {
         $username = postStr('username');
-        $password = (string) ($_POST['password'] ?? '');
-        $confirm  = (string) ($_POST['password_confirm'] ?? '');
+        // Tidied here, not just in Auth, so that the match and the length
+        // check see the value that will actually be stored.
+        $password = Auth::tidyPassword((string) ($_POST['password'] ?? ''));
+        $confirm  = Auth::tidyPassword((string) ($_POST['password_confirm'] ?? ''));
 
         if ($username === '') {
             $errors[] = 'A login needs a username.';

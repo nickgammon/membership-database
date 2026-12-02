@@ -21,9 +21,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // -----------------------------------------------------------------
     if ($action === 'change_password') {
-        $current = (string) ($_POST['current_password'] ?? '');
-        $new     = (string) ($_POST['new_password'] ?? '');
-        $confirm = (string) ($_POST['new_password_confirm'] ?? '');
+        // Tidied here, not just in Auth, so that the match and the length
+        // check see the value that will actually be stored.
+        $current = Auth::tidyPassword((string) ($_POST['current_password'] ?? ''));
+        $new     = Auth::tidyPassword((string) ($_POST['new_password'] ?? ''));
+        $confirm = Auth::tidyPassword((string) ($_POST['new_password_confirm'] ?? ''));
 
         if (!password_verify($current, (string) $me['Password_Hash'])) {
             $errors[] = 'That is not your current password.';

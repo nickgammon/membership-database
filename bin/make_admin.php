@@ -184,5 +184,7 @@ function promptPassword(string $prompt): string
         echo "\n";
     }
 
-    return $line === false ? '' : rtrim($line, "\r\n");
+    // Tidied the same way the web pages tidy it, so a password set here can
+    // be typed into the login form and vice versa.
+    return $line === false ? '' : Auth::tidyPassword(rtrim($line, "\r\n"));
 }
