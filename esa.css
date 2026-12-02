@@ -265,7 +265,19 @@ legend { font-weight: 600; padding: 0 0.4rem; }
 
 .stack p, .record p { margin: 0 0 0.9rem; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.25rem; }
-.actions { margin-top: 1.25rem; }
+/* Flex rather than inline-block, so that when the row of buttons wraps on a
+   narrow screen the wrapped rows are still separated.  Inline-block wrapping
+   gives no vertical gap at all: on a phone the three buttons under the member
+   list came out jammed edge to edge.  Same rule as .batch-actions below. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.75rem;
+  margin-top: 1.25rem;
+}
+/* The gap owns the spacing now; .clear's own margin would double it. */
+.actions .clear { margin-left: 0; }
 
 .filters {
   background: var(--surface);
