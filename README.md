@@ -45,6 +45,7 @@ how they want them to work.
 | `esa_interest` / `esa_member_interest` | What members collect or care about; many-to-many. |
 | `esa_skill` / `esa_member_skill` | What members can help with; same shape as interests. |
 | `esa_payment` | One row per payment received, so the history survives. |
+
 | `esa_label` | One row per kind of label sheet, holding the exact geometry in millimetres. The idea is borrowed from the Heidelberg Historical Society's label table; nothing is shared with it. |
 | `esa_audit` | Append-only log. No foreign key on `Member_ID` on purpose: the log outlives the row, so deleting a member does not erase the evidence. |
 
@@ -142,6 +143,16 @@ holding three of the chosen interests still appears once; all-of is one
 
 Category is a single dropdown, since a member is in exactly one. It also
 offers **No category**, which is a real question of imported data.
+
+**Recording a payment** pre-fills *covers membership to* with the next end of
+the membership year — the one after whatever they have already paid to, so a
+renewal runs unbroken, and an odd imported date is brought onto the
+society's own cycle rather than granting fifteen months. The year end comes
+from `membership_year_end` in the config. Saving says what happened to the
+paid-until date, including when it was *not* moved, because a treasurer who
+believes somebody is financial when the register disagrees is the expensive
+kind of mistake. Clear the date for a donation; removing a payment
+deliberately leaves paid-until alone.
 
 **Payment** is All, Paid up or Not paid, worked out from `Paid_Until`
 against today. A member with no paid-until date at all counts as **not

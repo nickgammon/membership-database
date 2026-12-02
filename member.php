@@ -105,7 +105,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Recording a payment that covers a period is also the moment the
             // member becomes financial to that date, so offer to move it
             // rather than making the editor remember two steps.
-            if ($periodTo !== null && postStr('advance_paid_until') !== '') {
+            $wantedAdvance = postStr('advance_paid_until') !== '';
+            $advanced      = $wantedAdvance && $periodTo !== null;
+
+            if ($advanced) {
                 Database::update(MEMBER_TABLE, [
                     'Paid_Until'        => $periodTo,
                     'Modification_Date' => nowSql(),
@@ -115,7 +118,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             Auth::audit('payment_added', sprintf('Member %d: %s on %s', $id, $amountIn, $paidOn));
-            setFlash('Payment recorded.');
+
+            // Report what happened to the paid-until date either way.  The
+            // tick box is on by default, so a payment entered without a
+            // period used to move nothing and say nothing, which is how a
+            // treasurer ends up believing somebody is financial when the
+            // register still says otherwise.
+            if ($advanced) {
+                setFlash('Payment recorded, and paid until is now '
+                       . showDate($periodTo) . '.');
+            } elseif ($wantedAdvance) {
+                setFlash('Payment recorded. Paid until was left at '
+                       . (showDate($member['Paid_Until']) ?: 'nothing')
+                       . ', because no "covers membership to" date was given.', 'warn');
+            } else {
+                setFlash('Payment recorded. Paid until was left at '
+                       . (showDate($member['Paid_Until']) ?: 'nothing') . '.');
+            }
+
             redirect('member.php?id=' . $id);
         }
     }
@@ -1064,8 +1084,13 @@ Page::top($isNew ? 'Add a member' : $title, '');
     <div class="grid-2">
       <p>
         <label for="period_to">Covers membership to</label>
-        <input type="date" id="period_to" name="period_to">
-        <span class="hint">Usually 30 June. Leave blank for a donation or part payment.</span>
+        <input type="date" id="period_to" name="period_to"
+               value="<?= he(Membership::suggestedPeriodEnd($member['Paid_Until'])) ?>">
+        <span class="hint">
+          Suggested from the end of the membership year and what they have
+          already paid to. <strong>Clear it</strong> for a donation or a part
+          payment that buys no further membership.
+        </span>
       </p>
       <p>
         <label>

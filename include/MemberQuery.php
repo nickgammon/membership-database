@@ -248,9 +248,14 @@ class MemberQuery
      * bound values to $params.
      *
      * Each search word must match somewhere about the member — their name,
-     * their organisation, or any one of their contact details — so "smith kew"
-     * finds the Smith who lives in Kew.  Words are ANDed; a word matching a
-     * different field from its neighbour is fine.
+     * their organisation, their notes, or any one of their contact details
+     * — so "smith kew" finds the Smith who lives in Kew.  Words are ANDed;
+     * a word matching a different field from its neighbour is fine.
+     *
+     * Interests, skills and groups are deliberately NOT searched here.
+     * Each has its own tick boxes, and folding them in would make a search
+     * for "volunteer" quietly return everybody in the Volunteer group
+     * alongside the member whose notes mention volunteering.
      */
     public static function where(string $query, array $groupIds, string $status,
                                  array &$params, string $groupMatch = 'any',
@@ -375,10 +380,11 @@ class MemberQuery
             // Escape the LIKE wildcards so a member searching for "50%" does
             // not match everybody.
             $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $word) . '%';
-            $where[] = '(m.`Given_Name` LIKE ? OR m.`Family_Name` LIKE ? OR m.`Organisation` LIKE ?
+            $where[] = '(m.`Given_Name` LIKE ? OR m.`Family_Name` LIKE ?
+                         OR m.`Organisation` LIKE ? OR m.`Notes` LIKE ?
                          OR EXISTS (SELECT 1 FROM `' . CONTACT_TABLE . '` c
                                      WHERE c.`Member_ID` = m.`Member_ID` AND c.`Contact` LIKE ?))';
-            array_push($params, $like, $like, $like, $like);
+            array_push($params, $like, $like, $like, $like, $like);
         }
 
         return implode("\n       AND ", $where);

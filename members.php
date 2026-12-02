@@ -143,7 +143,7 @@ Page::top('Members', '', 'wide');
     <p class="search-field">
       <label for="q" class="visually-hidden">Search</label>
       <input type="search" id="q" name="q" value="<?= he($query) ?>"
-             placeholder="Name, organisation, email, phone, address&hellip;" autofocus>
+             placeholder="Name, organisation, notes, email, phone, address&hellip;" autofocus>
     </p>
 
     <p>

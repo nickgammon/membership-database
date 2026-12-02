@@ -20,6 +20,7 @@ require_once __DIR__ . '/ErrorHandler.php';
 require_once __DIR__ . '/Auth.php';
 require_once __DIR__ . '/Page.php';
 require_once __DIR__ . '/Contacts.php';
+require_once __DIR__ . '/Membership.php';
 
 
 // ---------------------------------------------------------------------------

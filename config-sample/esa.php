@@ -61,6 +61,11 @@ return [
     // is a safe default. Lower it if mail starts being deferred.
     'email_batch_size' => 90,
 
+    // The day the membership year ends, as MM-DD. Used only to suggest a
+    // period when recording a payment; nothing is calculated from it
+    // automatically.
+    'membership_year_end' => '06-30',
+
     // Set true only if the site really is behind a reverse proxy, otherwise a
     // visitor could forge their own address in the audit trail.
     'trust_proxy' => false,
