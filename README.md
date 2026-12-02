@@ -127,26 +127,28 @@ list for this selection* or *Print labels for this selection*.
 `include/MemberQuery.php` owns what the filters mean, so the list and the two
 outputs cannot disagree about who is included.
 
-Category, interest and skill are single dropdowns rather than tick boxes:
-there may be thirty interests, which would swamp the filter bar, and the
-question being asked is "who is interested in stamps" rather than a
-combination. Category also offers **No category**, which is a real question of
-imported data. Combining them narrows — interested in stamps *and* skilled in
-research — and the combination carries through to the labels and the email
-list like any other part of a selection.
+**Groups, interests and skills are each a block of tick boxes** with a chooser
+beside them saying whether to take members in **any** of those ticked or in
+**all** of them. A mailout to everybody interested in paintings *or* drawings
+is the first; "volunteers who are also on the committee" is the second. All
+three blocks are rendered by one function, so they behave identically and the
+next such list costs one call.
 
-Groups are tick boxes, not a dropdown, so several can be chosen at once, and a
-dropdown beside them says whether to take members in **any** of the ticked
-groups or in **all** of them. "Weekday volunteers or weekend volunteers" is the
-first; "volunteers who are also on the committee" is the second. Any-of is one
-`EXISTS` with an `IN` list rather than a join, so a member in three of the
-chosen groups still appears once.
+Any-of is one `EXISTS` with an `IN` list rather than a join, so a member
+holding three of the chosen interests still appears once; all-of is one
+`EXISTS` each, ANDed.
 
-A bare `group=5` in a URL is still understood, so older links and bookmarks
-keep working. Group ids that no longer exist are dropped, which keeps the tick
-boxes, the heading and the query agreeing after a group has been deleted.
+Category is a single dropdown, since a member is in exactly one. It also
+offers **No category**, which is a real question of imported data.
 
-## Email lists
+The blocks combine: interested in paintings or drawings, *and* skilled in
+cataloguing and research, *and* in a given group, *and* in a category. The
+whole combination carries through to the labels and the email list.
+
+A bare `group=5`, `interest=2` or `skill=4` in a URL is still understood, so
+older links and bookmarks keep working — the interests page links that way.
+Ids that no longer exist are dropped, which keeps the tick boxes, the heading
+and the query agreeing after something has been deleted.
 
 `emails.php` shows the addresses ready to paste into the **BCC** field.
 

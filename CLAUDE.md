@@ -209,9 +209,10 @@ Both output pages work on whatever selection is on the member list. `MemberQuery
 what the filters mean, so the list, the label printer and the email list cannot disagree about who
 is included — put any new filter there rather than in a page.
 
-Groups are multi-select with any/all semantics (`group[]=` plus `groupmatch`). Any-of is one
-`EXISTS` with an `IN` list rather than a join, so a member in three chosen groups still yields one
-row. A bare `group=5` is still accepted so older links keep working, and ids of deleted groups are
+Groups, interests and skills are each multi-select with any/all semantics (`group[]=` plus
+`groupmatch`, and the same for `interest` and `skill`), rendered by one `filterTicks()` call
+each so they cannot drift apart. Any-of is one `EXISTS` with an `IN` list rather than a join,
+so a member in three chosen groups still yields one row. A bare `group=5` is still accepted so older links keep working, and ids of deleted groups are
 dropped.
 
 `MemberQuery::selectionParams()` builds the query string that carries a selection between
