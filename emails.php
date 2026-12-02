@@ -35,7 +35,8 @@ $params   = [];
 $whereSql = MemberQuery::where($query, $groupIds, $status, $params, $groupMatch, $noEmailOnly);
 
 $members = Database::fetchAll(
-    'SELECT m.`Member_ID`, m.`Given_Name`, m.`Family_Name`, m.`Organisation`
+    'SELECT m.`Member_ID`, m.`Given_Name`, m.`Family_Name`, m.`Organisation`,
+            ' . MemberQuery::salutationSubselect() . ' AS `Salutation`
        FROM `' . MEMBER_TABLE . '` m
       WHERE ' . $whereSql . '
       ORDER BY m.`Family_Name`, m.`Given_Name`',

@@ -75,7 +75,7 @@ text and safe to rename at any time. The kinds live in `MemberQuery::KINDS`:
 
 | Kind | What it makes happen |
 |---|---|
-| `salutation` | Goes in front of the name on a mailing label — "Dr John Smith" |
+| `salutation` | Goes in front of the name on a label, and on an email list with names — "Dr John Smith" |
 | `email` | Feeds email lists; shown in the Email column |
 | `phone` | Shown in the Phone column |
 | `address` | What the label printer looks for; the type's order decides which one |
@@ -148,7 +148,8 @@ offered, because browsers truncate them silently and would drop recipients.
 
 Options: the preferred address each or every address they have; comma or
 semicolon separators (Outlook wants semicolons); and names included as
-`"Marjorie Haldane" <m@example.com>` or bare addresses.
+`"Dr Keith Mortlake" <k@example.com>` or bare addresses. Names carry the
+member's salutation when they have one.
 
 ## Labels
 
@@ -158,7 +159,7 @@ measurement in millimetres, seeded with the common Avery A4 stationery.
 the fix is almost always a millimetre or two on the top or left margin.
 
 **Salutations.** A member with a `salutation` contact detail gets it in front of their name:
-"Dr Keith Mortlake". It is a contact type rather than a member column because most members
+"Dr Keith Mortlake" — on a mailing label, and in an email list when *Include names* is on. It is a contact type rather than a member column because most members
 have none, and because a society wanting two (a salutation and a post-nominal) should not need
 a schema change. Nothing is validated — "The Hon", "Rev Dr" and "Sister" are all legitimate
 and there is no useful rule to impose. It is only prepended to a *personal* name, so an

@@ -134,9 +134,22 @@ class EmailList
     }
 
 
+    /**
+     * The display name for an address, as "Dr Keith Mortlake".
+     *
+     * Same rule as a mailing label: the salutation goes in front of a personal
+     * name only, so an institutional member — which has no personal name at
+     * all — is addressed by its own name and not "Ms State Library".
+     */
     private static function nameOf(array $m): string
     {
         $name = trim(($m['Given_Name'] ?? '') . ' ' . ($m['Family_Name'] ?? ''));
-        return $name !== '' ? $name : trim((string) ($m['Organisation'] ?? ''));
+
+        if ($name === '') {
+            return trim((string) ($m['Organisation'] ?? ''));
+        }
+
+        $salutation = trim((string) ($m['Salutation'] ?? ''));
+        return $salutation !== '' ? $salutation . ' ' . $name : $name;
     }
 }
