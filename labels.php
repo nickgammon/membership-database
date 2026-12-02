@@ -17,6 +17,7 @@ Auth::requireLogin();
 $query   = getStr('q');
 $groupIds   = MemberQuery::groupIds();
 $groupMatch = MemberQuery::groupMatch();
+$noEmailOnly = MemberQuery::noEmailOnly();
 $status  = MemberQuery::status(getStr('status', 'current'));
 
 // ---- Label options -------------------------------------------------------
@@ -37,7 +38,7 @@ if ($stationery === null) {
 
 // ---- Who gets a label ----------------------------------------------------
 $params   = [];
-$whereSql = MemberQuery::where($query, $groupIds, $status, $params, $groupMatch);
+$whereSql = MemberQuery::where($query, $groupIds, $status, $params, $groupMatch, $noEmailOnly);
 
 $members = Database::fetchAll(
     'SELECT m.`Member_ID`, m.`Given_Name`, m.`Family_Name`, m.`Organisation`,
@@ -82,7 +83,7 @@ if (getStr('action') === 'print') {
     if (!$withAddress) {
         setFlash('Nobody in that selection has a postal address, so there are no labels to print.', 'warn');
         redirect('labels.php?' . http_build_query(
-            MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch)
+            MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, $noEmailOnly)
             + ['label' => (int) $stationery['Label_ID'], 'sort' => $sort]
         ));
     }
@@ -91,14 +92,14 @@ if (getStr('action') === 'print') {
         '%d labels, %s, %s%s',
         count($withAddress),
         $stationery['Description'],
-        MemberQuery::describe($query, $groupIds, $status, $groupMatch),
+        MemberQuery::describe($query, $groupIds, $status, $groupMatch, $noEmailOnly),
         $skip ? ", skipping {$skip}" : ''
     ));
 
     header('Content-Type: text/html; charset=utf-8');
     echo Labels::renderSheet($stationery, $blocks, [
         'outlines' => $outlines,
-        'heading'  => MemberQuery::describe($query, $groupIds, $status, $groupMatch) . ' — address labels',
+        'heading'  => MemberQuery::describe($query, $groupIds, $status, $groupMatch, $noEmailOnly) . ' — address labels',
     ]);
     exit;
 }
@@ -119,13 +120,13 @@ $sheetCount = (int) ceil((count($withAddress) + $skip) / $perSheet);
 
 Page::top('Print labels', '');
 ?>
-<p class="breadcrumb"><a href="<?= he('members.php?' . http_build_query(MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch))) ?>">&larr; Back to the member list</a></p>
+<p class="breadcrumb"><a href="<?= he('members.php?' . http_build_query(MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, $noEmailOnly))) ?>">&larr; Back to the member list</a></p>
 
 <h1>Print labels</h1>
 
 <section class="panel">
   <h2>Who</h2>
-  <p><strong><?= he(MemberQuery::describe($query, $groupIds, $status, $groupMatch)) ?></strong></p>
+  <p><strong><?= he(MemberQuery::describe($query, $groupIds, $status, $groupMatch, $noEmailOnly)) ?></strong></p>
   <dl class="facts">
     <dt>Selected</dt><dd><?= count($members) ?></dd>
     <dt>With a postal address</dt>
@@ -208,6 +209,17 @@ Page::top('Print labels', '');
         </span>
       </p>
     </div>
+
+    <p>
+      <label>
+        <input type="checkbox" name="noemail" value="1"<?= $noEmailOnly ? ' checked' : '' ?>>
+        Only members with no email address
+      </label>
+      <span class="hint">
+        For posting to the people an email could not reach, without also posting
+        to everybody who received it.
+      </span>
+    </p>
 
     <p>
       <label>

@@ -214,6 +214,10 @@ row. A bare `group=5` is still accepted so older links keep working, and ids of 
 dropped.
 
 `MemberQuery::selectionParams()` builds the query string that carries a selection between pages.
+**Every page that reads a selection must honour every part of it.** A page that quietly drops
+one filter turns a link between pages into a wider selection than the wording promises — which
+is exactly how the email list's "print labels for those who missed out" came to print labels
+for everybody.
 
 ## Labels
 

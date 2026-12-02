@@ -168,6 +168,13 @@ what Australia Post wants for a bulk lodgement); skip the first N positions to
 use a part-used sheet; and draw the label edges for a test print on plain
 paper, which you hold against a real sheet to check the alignment.
 
+**Only members with no email address** is a tick box on both the member list
+and the label page. It is how you post to the people a mailing could not reach
+without also posting to everybody who received it, and the link from the email
+list uses it, so *Print labels for those 12* means those twelve and not the
+whole selection. An email row holding only spaces — the shape a sloppy import
+leaves — counts as no address.
+
 Members with no postal address are listed by name rather than silently dropped,
 and addresses with more lines than the stationery can fit are flagged before
 you waste a sheet.

@@ -443,3 +443,6 @@ pre.addresses {
   overflow: auto;
   user-select: all;
 }
+
+.filter-extra { margin: 0.5rem 0 0; }
+.filter-extra label { font-weight: 400; }

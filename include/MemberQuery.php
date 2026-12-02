@@ -74,6 +74,14 @@ class MemberQuery
     }
 
 
+    /** Whether to keep only members an email cannot reach. */
+    public static function noEmailOnly(): bool
+    {
+        $raw = $_GET['noemail'] ?? $_POST['noemail'] ?? '';
+        return is_scalar($raw) && (string) $raw !== '' && (string) $raw !== '0';
+    }
+
+
     /** Whether the chosen groups are combined with or or and. */
     public static function groupMatch(string $value = ''): string
     {
@@ -90,9 +98,11 @@ class MemberQuery
      * member list to the label printer and the email list.
      */
     public static function selectionParams(string $query, array $groupIds,
-                                            string $status, string $groupMatch = 'any'): array
+                                            string $status, string $groupMatch = 'any',
+                                            bool $noEmailOnly = false): array
     {
         $params = [];
+        if ($noEmailOnly) { $params['noemail'] = 1; }
         if ($query !== '')   { $params['q'] = $query; }
         if ($groupIds)       { $params['group'] = $groupIds; }
         if (count($groupIds) > 1 && $groupMatch === 'all') { $params['groupmatch'] = 'all'; }
@@ -118,7 +128,8 @@ class MemberQuery
      * different field from its neighbour is fine.
      */
     public static function where(string $query, array $groupIds, string $status,
-                                 array &$params, string $groupMatch = 'any'): string
+                                 array &$params, string $groupMatch = 'any',
+                                 bool $noEmailOnly = false): string
     {
         $where  = ['1'];
         $params = [];
@@ -152,6 +163,19 @@ class MemberQuery
             }
         }
 
+        // Members an email cannot reach.  The point of it is to label exactly
+        // the people a mailing missed, so that posting the newsletter does not
+        // also post it to everybody who already had it by email.
+        if ($noEmailOnly) {
+            $where[] = 'NOT EXISTS (SELECT 1
+                                      FROM `' . CONTACT_TABLE . '` c
+                                      JOIN `' . CONTACT_TYPE_TABLE . '` t
+                                        ON t.`Contact_Type_ID` = c.`Contact_Type_ID`
+                                     WHERE c.`Member_ID` = m.`Member_ID`
+                                       AND t.`Kind` = \'email\'
+                                       AND TRIM(c.`Contact`) <> \'\')';
+        }
+
         foreach (preg_split('/\s+/', $query, -1, PREG_SPLIT_NO_EMPTY) as $word) {
             // Escape the LIKE wildcards so a member searching for "50%" does
             // not match everybody.
@@ -171,7 +195,7 @@ class MemberQuery
      * the label sheet's title.
      */
     public static function describe(string $query, array $groupIds, string $status,
-                                     string $groupMatch = 'any'): string
+                                     string $groupMatch = 'any', bool $noEmailOnly = false): string
     {
         $parts = [];
 
@@ -195,6 +219,10 @@ class MemberQuery
                 $joiner = $groupMatch === 'all' ? ' and ' : ' or ';
                 $parts[] = 'in ' . ($names ? implode(', ', $names) . $joiner . $last : $last);
             }
+        }
+
+        if ($noEmailOnly) {
+            $parts[] = 'with no email address';
         }
 
         if ($query !== '') {

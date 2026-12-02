@@ -10,6 +10,7 @@ Auth::requireLogin();
 $query    = getStr('q');
 $groupIds = MemberQuery::groupIds();
 $groupMatch = MemberQuery::groupMatch();
+$noEmailOnly = MemberQuery::noEmailOnly();
 $status   = getStr('status', 'current');
 $sort     = getStr('sort', 'name');
 $page     = max(1, reqInt('page') ?? 1);
@@ -27,7 +28,7 @@ $allGroups = Database::fetchAll(
 // printer selects exactly the same people (include/MemberQuery.php).
 // ---------------------------------------------------------------------------
 $params   = [];
-$whereSql = MemberQuery::where($query, $groupIds, $status, $params, $groupMatch);
+$whereSql = MemberQuery::where($query, $groupIds, $status, $params, $groupMatch, $noEmailOnly);
 
 $total = (int) Database::fetchColumn(
     'SELECT COUNT(*) FROM `' . MEMBER_TABLE . '` m WHERE ' . $whereSql, $params
@@ -137,7 +138,7 @@ Page::top('Members', '', 'wide');
 
     <p class="filter-go">
       <button type="submit">Search</button>
-      <?php if ($query !== '' || $groupIds || $status !== 'current'): ?>
+      <?php if ($query !== '' || $groupIds || $status !== 'current' || $noEmailOnly): ?>
         <a class="clear" href="members.php">Clear</a>
       <?php endif; ?>
     </p>
@@ -170,13 +171,19 @@ Page::top('Members', '', 'wide');
         Tick none for everybody. Tick several to combine them &mdash; weekday and
         weekend volunteers together, say.
       </span>
+      <p class="filter-extra">
+        <label>
+          <input type="checkbox" name="noemail" value="1"<?= $noEmailOnly ? ' checked' : '' ?>>
+          Only members with no email address
+        </label>
+      </p>
     </fieldset>
   <?php endif; ?>
 </form>
 
 <?php if (!$members): ?>
   <p class="empty">
-    <?= $query !== '' || $groupIds
+    <?= $query !== '' || $groupIds || $noEmailOnly
           ? 'No members match that selection.'
           : 'There are no members on the register yet.' ?>
     <a href="member.php?new=1">Add the first one</a>.
@@ -252,7 +259,7 @@ Page::top('Members', '', 'wide');
 <p class="actions">
   <a class="button" href="member.php?new=1">Add a member</a>
   <?php $selection = http_build_query(
-      MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch)); ?>
+      MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, $noEmailOnly)); ?>
   <a class="button" href="<?= he('emails.php' . ($selection ? '?' . $selection : '')) ?>">
     Email list for this selection</a>
   <a class="button" href="<?= he('labels.php' . ($selection ? '?' . $selection : '')) ?>">
