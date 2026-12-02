@@ -1,0 +1,278 @@
+# CLAUDE.md
+
+Guidance for Claude Code (claude.ai/code) when working in this repository.
+
+## What this is
+
+A membership register for a small society — built for the **Example Historical Society**, but
+with nothing society-specific in the code. No framework, no Composer, no npm: plain PHP 8 with
+PDO/MySQL, one stylesheet, and no JavaScript beyond two `confirm()` prompts and a clipboard
+button.
+
+**This project is standalone.** It shares no files, tables or database with the Heidelberg
+Historical Society application in `/var/www/html/hhs`, or with the home management system in
+`/var/www/html/hms`. Several of its patterns were copied from HHS; none of its code was. Never
+`require` from those trees, never query their tables, and never assume a tool exists on the server
+because it exists on this development machine — the deployment target is shared cPanel hosting
+(see **Deployment target** below).
+
+`README.md` documents the application for whoever maintains it and is kept current. Read it for
+feature detail rather than re-deriving behaviour from the code. This file covers only what a
+session needs that the code does not make obvious.
+
+## Running and testing
+
+There is no build step, no test suite and no linter. PHP is interpreted, so edits take effect on
+save. Check syntax before considering a change done:
+
+```bash
+php -l member.php
+```
+
+Served by Apache from `/var/www/html/esa`, reachable at `http://10.0.0.2/esa/`. Demo logins are
+`marjorie` / `ephemera-demo-2026` and `keith` / `keith-demo-password`, both Administrators — two
+accounts on purpose, because several guards only fire when acting on somebody else's record.
+
+`include/ErrorHandler.php` promotes **every** PHP warning and notice to an exception, so a page
+that renders at all is a page with no warnings in it. That makes end-to-end checking with `curl`
+worthwhile: if a page returns 200, its code ran clean. Set `'debug' => true` in the config to see
+stack traces.
+
+Apache's log is the other half of the picture:
+
+```bash
+grep -icE "php (warning|notice|fatal)" /var/log/apache2/error.log
+```
+
+### Command-line tools
+
+```bash
+php bin/install_schema.php     # create or update the tables; safe to re-run
+php bin/make_admin.php <given> <family> <username> [email]
+php bin/make_admin.php --member=12 <username>     # a login for an existing member
+php bin/demo_data.php          # seven invented members, refuses if >5 already exist
+```
+
+`install_schema.php` applies every `schema/*.sql` in name order, substituting the configured table
+prefix for `{PREFIX}`. Every statement is `CREATE TABLE IF NOT EXISTS` or `INSERT IGNORE`, so
+re-running is how a **new schema file** gets applied. Add schema changes as a new numbered file;
+do not edit the existing ones, because they have already run everywhere.
+
+**The first administrator can only be created from the command line.** The web pages cannot create
+a login from nothing, by design. Do not add a web route that does.
+
+## Configuration
+
+Config lives **outside the web root** so it can never be served as text:
+
+- `/var/www/config/esa.php` — society identity, database, table prefix, behaviour
+- `/var/www/config/esa_passwords.php` — the database password only
+
+`config-sample/` holds the templates to copy. `include/local-paths.php` (git-ignored) may define
+`CONFIG_DIR` to point a particular machine elsewhere; on cPanel that is the account's home
+directory, above `public_html`.
+
+**Two traps when writing these files**, both hit during development:
+
+1. Writing one with a shell command, or reading one with `cat`, can be refused by the permission
+   classifier. Use the Write tool for the content, then `chgrp www-data` and `chmod 640`
+   separately. An in-place `sed -i` on an existing file is fine.
+2. A tool that recreates rather than truncates the file flips its group to `nick`, Apache can no
+   longer read it, and the whole site returns 500.
+
+They must end up `nick:www-data`, mode `0640`. Check with `ls -l /var/www/config/` afterwards.
+
+Read config values with `config('society.name')` — a dotted path, with a default as the second
+argument. Prefer a sensible default in the call over requiring every installation to add a key.
+
+## Architecture
+
+### Bootstrap chain
+
+Every page starts with:
+
+```php
+require_once __DIR__ . '/include/bootstrap.php';
+```
+
+`bootstrap.php` does, in order: `ob_start()` so the error handler can discard a half-written page;
+loads the helpers and classes; reads the config from outside the web root; sets the timezone to
+Australia/Melbourne; registers the error handler; starts the PHP session; connects the database;
+defines the table-name constants; and restores the login from its cookie. The session and the
+login restore are skipped under `PHP_SAPI === 'cli'`.
+
+### Static classes
+
+Never instantiated.
+
+| Class | Purpose |
+|---|---|
+| `Database` | PDO wrapper: `fetchOne`, `fetchAll`, `fetchColumn`, `fetchList`, `fetchPairs`, `execute`, `insert`, `update`, `count`, `exists`, `transaction` |
+| `Auth` | Login, lockout, per-browser sessions, group eligibility, audit log |
+| `ErrorHandler` | Promotes warnings to exceptions; discards buffered output and renders an error page |
+| `Page` | The chrome: `Page::top()`, `Page::notice()`, `Page::bottom()` |
+| `MemberQuery` | What the member-list filters mean, and the contact kinds |
+| `Contacts` | Checking and tidying contact values by kind |
+| `Labels` | Label-sheet geometry and rendering |
+| `EmailList` | De-duplicating and batching email addresses |
+
+`include/utils.php` holds the loose helpers: `he()`, `hebr()`, `config()`, `redirect()`,
+`csrfField()`, `requireCsrf()`, `setFlash()`, `takeFlash()`, `clientIp()`, `nowSql()`,
+`showDate()`, and the request readers `postStr()`, `getStr()`, `reqInt()`, `postDate()`.
+
+### Table names
+
+Defined once in `bootstrap.php` from the configured `table_prefix`: `MEMBER_TABLE`,
+`CONTACT_TABLE`, `CONTACT_TYPE_TABLE`, `GROUP_TABLE`, `MEMBER_GROUP_TABLE`, `SESSION_TABLE`,
+`AUDIT_TABLE`, `LABEL_TABLE`. **No SQL anywhere hard-codes a table name** — the prefix exists so
+two societies can share one database on a hosting plan that rations them. Add a constant here when
+adding a table, and use `{PREFIX}` in the schema file.
+
+### Page structure
+
+Each page owns one job and follows the same shape: `require` bootstrap and what it needs,
+`Auth::requireLogin()`, read and validate the request, handle `POST` by action, then
+`Page::top()` … content … `Page::bottom()`. Pages that both list and edit (`groups.php`,
+`contact_types.php`, `label_setup.php`) handle the list, `exit`, and fall through to the edit form.
+
+`Page::top()` takes an optional body class; `wide` widens the whole frame for table pages by
+overriding one custom property, so the header stays aligned with the content.
+
+### HTML escaping
+
+`he()` is the universal escape. **Everything from a member or the database passes through it on
+the way out.** `hebr()` is the same plus `nl2br`, for multi-line values such as addresses. There
+are no pre-built-HTML exceptions in this application; if you add one, say so in a comment.
+
+### CSRF
+
+Every `POST` form includes `csrfField()` and every handler calls `requireCsrf()` first. There are
+no exceptions. `logout.php` is POST-only so a stray link cannot log somebody out.
+
+## Access control
+
+A member may log in only if **all** of these hold:
+
+1. `Username` and `Password_Hash` are both set — most members have neither;
+2. `Blocked` is 0 and `Date_Left` is NULL;
+3. they belong to at least one group whose `Grants_Login` flag is 1.
+
+`Auth::eligibleMember()` is the single definition, and it is re-checked on **every request**, not
+only at login. So removing somebody from the Administrator group signs them out everywhere on
+their next click. Keep it that way; do not cache eligibility in the session.
+
+Login persistence is the split-token pattern: the cookie holds `selector:verifier` and only the
+SHA-256 of the verifier is stored, so a leaked copy of `esa_session` cannot be replayed. One row
+per browser is what lets an administrator work from several machines and revoke any one from
+`account.php`.
+
+**Self-lockout guards.** The pages refuse to let the logged-in user remove their own
+login-granting group, set their own leaving date, delete their own record, or take the login flag
+off the only group granting them access. Each would take effect on their very next click. Any new
+destructive action needs the same consideration.
+
+## The contact model
+
+Contact details are **not** columns on the member row. `esa_contact` holds one row per detail,
+tagged with a `esa_contact_type`, so a member may have three email addresses and two phone
+numbers. This follows the `person_contact` pattern in the home management system.
+
+**A contact type's `Kind` drives behaviour; its `Description` is free text and safe to rename.**
+The kinds live in `MemberQuery::KINDS`:
+
+| Kind | What it makes happen |
+|---|---|
+| `email` | Feeds email lists; shown in the Email column |
+| `phone` | Shown in the Phone column |
+| `address` | What the label printer looks for |
+| `date` | Checked and stored as `YYYY-MM-DD`; the form offers a date picker |
+| `url`, `handle`, `other` | Recorded, nothing special |
+
+So adding a contact type gets the right validation and the right behaviour with no code change.
+Validation lives in `Contacts::clean()`, keyed on Kind, and is forgiving about format but strict
+about sense. Everything on a form is checked **before anything is written**, so one bad value does
+not discard the good ones beside it, and the form redisplays what was typed with the offending row
+marked.
+
+**Which of several contacts is used: the TYPE decides, then the tick.** Ordering is always
+`t.Sort_Order` first, then `c.Preferred DESC`. This matters and was once the other way round,
+which was a bug: `Preferred` is auto-elected as the first entry of a type recorded, so a member
+whose street address was typed in before their postal one had the street address printed on their
+label. Type precedence is visible and editable on the contact types page; the tick is a
+side-effect of data entry order. `Preferred` is elected once per **type**, not per kind, so that
+ticking a street address does not silently un-tick a postal one.
+
+## Choosing who
+
+Both output pages work on whatever selection is on the member list. `MemberQuery::where()` owns
+what the filters mean, so the list, the label printer and the email list cannot disagree about who
+is included — put any new filter there rather than in a page.
+
+Groups are multi-select with any/all semantics (`group[]=` plus `groupmatch`). Any-of is one
+`EXISTS` with an `IN` list rather than a join, so a member in three chosen groups still yields one
+row. A bare `group=5` is still accepted so older links keep working, and ids of deleted groups are
+dropped.
+
+`MemberQuery::selectionParams()` builds the query string that carries a selection between pages.
+
+## Labels
+
+`esa_label` holds the geometry of each kind of label sheet in millimetres, one row per stationery,
+seeded with the common Avery A4 sheets. The idea comes from HHS's `hhs_label`; nothing is shared
+with it, and the barcode columns it carries were left out as belonging to accessioning.
+
+**Rendering is HTML and CSS printed by the browser — deliberately not SVG through Inkscape and
+qpdf as HHS does.** Both binaries exist on this development machine and neither will exist on
+shared cPanel hosting, where `exec()` is normally disabled as well. Do not "improve" this into a
+server-side toolchain. The cost is that the browser's print settings matter, so the sheet carries
+a banner — which does not itself print — saying margins None and scale 100%.
+
+`label_setup.php` edits the measurements, because label alignment never works first time and the
+fix is a millimetre or two on the top or left margin. The outline option prints the whole grid,
+including empty positions, for a test page on plain paper.
+
+## Email lists
+
+Shown in batches, because mail providers cap recipients per hour. The size comes from
+`email_batch_size` in the config (90 by default), **not a constant**, because the right number
+depends on the provider. All batches are shown at once, each with its own Copy button, and a
+`mailto:` link only where the URL is short enough to be safe — browsers truncate long ones
+silently, which would drop recipients without saying so.
+
+Addresses are de-duplicated case-insensitively because households share them, and which members
+shared one is reported so a count lower than the number of members is explained. Members with no
+address are **named, never silently dropped** — the gaps are what the secretary needs to chase.
+
+## Portability
+
+The live host's MySQL flavour is not known in advance: development here is MariaDB 10.11 and the
+server may be either. Stick to constructs both accept. In particular:
+
+- TEXT columns carry no `DEFAULT` clause, because MySQL rejects defaults on TEXT.
+- `utf8mb4` with `utf8mb4_unicode_ci` explicitly, since MySQL 8's default collation does not exist
+  in MariaDB.
+- `LIMIT` and `OFFSET` are interpolated as validated integers, not bound — placeholders there are
+  sent as strings and rejected.
+
+## Deployment target
+
+To be deployed into the society's **existing the hosting company cPanel account** as a subdomain with its
+own MySQL database, alongside their WordPress site. The deciding reason is email: mail then
+originates from the IP their SPF record already authorises, so password resets deliver with no
+SPF/DKIM work. The accepted cost is that a WordPress compromise reaches the same filesystem,
+limited by a separate MySQL user, config above the document root, and not sharing their database.
+
+Consequences for any change made here: assume no shell, no cron, no installed binaries, and PHP
+extensions limited to the usual `pdo_mysql`, `mbstring`, `openssl`, `curl`, `gd`. Deployment is
+SFTP or cPanel Git — the HHS `copy_hhs_stuff_TO_hhs.sh` script does not apply to a different host
+and account.
+
+## Not built, deliberately
+
+Family memberships, subscription payments and member self-service are absent until the society
+says how they want them to work. The existing register is expected to arrive as an **Access
+database** import. Online payment would be **PayPal**, not Square, so HHS's `renew.php` and
+`square_webhook.php` are a structural reference only and need credentials the treasurer may
+refuse.
+
+Do not build these speculatively.
