@@ -110,6 +110,12 @@ define('MEMBER_GROUP_TABLE', $_prefix . 'member_group');
 define('SESSION_TABLE',      $_prefix . 'session');
 define('AUDIT_TABLE',        $_prefix . 'audit');
 define('LABEL_TABLE',        $_prefix . 'label');
+define('CATEGORY_TABLE',        $_prefix . 'member_category');
+define('INTEREST_TABLE',        $_prefix . 'interest');
+define('MEMBER_INTEREST_TABLE', $_prefix . 'member_interest');
+define('SKILL_TABLE',           $_prefix . 'skill');
+define('MEMBER_SKILL_TABLE',    $_prefix . 'member_skill');
+define('PAYMENT_TABLE',         $_prefix . 'payment');
 
 unset($_prefix);
 

@@ -44,12 +44,48 @@ foreach ($files as $file) {
         }
 
         // Name the object being touched, for a readable transcript.
-        $what = preg_match('/^(CREATE TABLE(?: IF NOT EXISTS)?|INSERT(?: IGNORE)?(?: INTO)?)\s+`?([A-Za-z0-9_]+)`?/i',
+        $what = preg_match('/^(CREATE TABLE(?: IF NOT EXISTS)?|INSERT(?: IGNORE)?(?: INTO)?|ALTER TABLE)\s+`?([A-Za-z0-9_]+)`?/i',
                            $statement, $m)
             ? strtolower($m[1]) . ' ' . $m[2]
+              . (preg_match('/\b(?:ADD (?:COLUMN|KEY|CONSTRAINT))\s+`?([A-Za-z0-9_]+)`?/i', $statement, $c)
+                 ? ' add ' . $c[1] : '')
             : substr(preg_replace('/\s+/', ' ', $statement), 0, 60);
 
-        $affected = Database::execute($statement);
+        // MySQL has no ADD COLUMN IF NOT EXISTS, so re-running a file that
+        // adds a column would fail where every CREATE TABLE and INSERT in the
+        // same file is happily idempotent.  Rather than lose the "safe to
+        // re-run" contract — which is how later schema files get applied —
+        // swallow exactly the errors that mean "that is already there", and
+        // say so, so the transcript still accounts for every statement.
+        $alreadyThere = [
+            1060 => 'column already there',
+            1061 => 'key already there',
+            1826 => 'foreign key already there',
+            1091 => 'nothing to drop',
+        ];
+
+        try {
+            $affected = Database::execute($statement);
+        } catch (PDOException $e) {
+            $code   = (int) ($e->errorInfo[1] ?? 0);
+            $reason = $alreadyThere[$code] ?? null;
+
+            // Re-adding a foreign key does not come back as a tidy "duplicate
+            // constraint name".  MariaDB reports the generic 1005 "can't
+            // create table" with errno 121 buried in the message, so match on
+            // both rather than trusting 1005 alone, which would also swallow
+            // genuine failures.
+            if ($reason === null && $code === 1005 && str_contains($e->getMessage(), 'errno: 121')) {
+                $reason = 'foreign key already there';
+            }
+
+            if ($reason === null) {
+                throw $e;
+            }
+            echo '  ', $what, '  (', $reason, ")\n";
+            continue;
+        }
+
         echo '  ', $what;
         if (stripos($what, 'insert') === 0) {
             echo '  (', $affected, ' row', $affected === 1 ? '' : 's', ' added)';
@@ -62,7 +98,9 @@ foreach ($files as $file) {
 // Report what we ended up with.
 echo "Tables now present:\n";
 foreach ([MEMBER_TABLE, CONTACT_TYPE_TABLE, CONTACT_TABLE, GROUP_TABLE,
-          MEMBER_GROUP_TABLE, SESSION_TABLE, AUDIT_TABLE, LABEL_TABLE] as $table) {
+          MEMBER_GROUP_TABLE, SESSION_TABLE, AUDIT_TABLE, LABEL_TABLE,
+          CATEGORY_TABLE, INTEREST_TABLE, MEMBER_INTEREST_TABLE,
+          SKILL_TABLE, MEMBER_SKILL_TABLE, PAYMENT_TABLE] as $table) {
     printf("  %-24s %6d rows\n", $table, Database::count($table));
 }
 echo "\nDone.\n";
