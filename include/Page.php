@@ -30,12 +30,21 @@ class Page
         $society = (string) config('society.name', 'Membership database');
         $short   = (string) config('society.short_name', '');
 
+        // The member's chosen appearance goes on <html>, so the page is
+        // rendered in the right colours from the first paint.  Reading a
+        // preference with JavaScript afterwards shows a flash of the wrong
+        // one.  Absent means follow the device, which is everybody's
+        // default and what a logged-out visitor gets.
+        $theme = Auth::theme();
+
         echo '<!doctype html>', "\n";
-        echo '<html lang="en">', "\n<head>\n";
+        echo '<html lang="en"',
+             $theme === null ? '' : ' data-theme="' . he($theme) . '"',
+             ">\n<head>\n";
         echo '<meta charset="utf-8">', "\n";
         echo '<meta name="viewport" content="width=device-width, initial-scale=1">', "\n";
         echo '<title>', he($title), ' — ', he($short !== '' ? $short : $society), '</title>', "\n";
-        echo '<link rel="stylesheet" href="esa.css?v=12">', "\n";
+        echo '<link rel="stylesheet" href="esa.css?v=13">', "\n";
         echo "</head>\n";
         echo '<body', $bodyClass !== '' ? ' class="' . he($bodyClass) . '"' : '', ">\n";
 

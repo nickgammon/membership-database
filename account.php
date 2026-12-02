@@ -48,6 +48,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // -----------------------------------------------------------------
+    if ($action === 'set_theme') {
+        $theme = postStr('theme');
+        $store = in_array($theme, Auth::THEMES, true) ? $theme : null;
+
+        Database::update(MEMBER_TABLE, ['Theme' => $store], '`Member_ID` = ?', [$myId]);
+        Auth::audit('theme_set', 'Appearance set to ' . ($store ?? 'follow the device'), $myId);
+
+        setFlash('Appearance saved.');
+        redirect('account.php');
+    }
+
+    // -----------------------------------------------------------------
     if ($action === 'revoke') {
         $sessionId = reqInt('session_id');
         if ($sessionId !== null) {
@@ -128,6 +140,36 @@ Page::top('My account', '');
     To correct your name or contact details, open
     <a href="member.php?id=<?= $myId ?>">your member record</a>.
   </p>
+</section>
+
+<section class="panel">
+  <h2>Appearance</h2>
+  <p class="hint">
+    Your own choice, remembered against your name rather than in this browser,
+    so it follows you to any computer you sign in on.
+  </p>
+  <form method="post" action="account.php" class="stack">
+    <?= csrfField() ?>
+    <input type="hidden" name="action" value="set_theme">
+    <?php $current = $me['Theme'] ?? ''; ?>
+    <ul class="groups-list">
+      <?php foreach ([
+          ''      => ['Match my device', 'Light or dark, as the computer or phone is set.'],
+          'light' => ['Light',           'Always light, whatever the device says.'],
+          'dark'  => ['Dark',            'Always dark, whatever the device says.'],
+      ] as $value => [$label, $note]): ?>
+        <li>
+          <label>
+            <input type="radio" name="theme" value="<?= he($value) ?>"
+              <?= (string) $current === $value ? ' checked' : '' ?>>
+            <?= he($label) ?>
+            <span class="hint"><?= he($note) ?></span>
+          </label>
+        </li>
+      <?php endforeach; ?>
+    </ul>
+    <p><button type="submit">Save appearance</button></p>
+  </form>
 </section>
 
 <section class="panel">

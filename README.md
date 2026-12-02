@@ -25,6 +25,7 @@ no JavaScript beyond two `confirm()` prompts.
 - Groups, categories, interests, skills, contact types and label stationery
   all maintainable in the browser.
 - Contact values checked as they are entered, according to their kind.
+- A light or dark appearance, chosen per member or left to follow the device.
 - An append-only audit log of logins, failures and record changes.
 
 Not built yet, deliberately: family memberships, subscription payments, member
@@ -193,6 +194,24 @@ Options: the preferred address each or every address they have; comma or
 semicolon separators (Outlook wants semicolons); and names included as
 `"Dr Keith Mortlake" <k@example.com>` or bare addresses. Names carry the
 member's salutation when they have one.
+
+## Appearance
+
+Each member chooses light, dark, or follow-the-device on their account page.
+The choice lives in `esa_member.Theme` rather than in the browser, so it
+follows somebody from the museum computer to their own, and `Page::top()`
+writes it as `data-theme` on `<html>` — the page therefore renders in the
+right colours from the first paint, where a preference read by JavaScript
+afterwards would show a flash of the wrong one.
+
+The stylesheet names the dark palette once and has two short rules that
+re-point the tokens: one inside `@media (prefers-color-scheme: dark)` guarded
+by `:not([data-theme="light"])`, one on `[data-theme="dark"]`. Writing the
+colours out twice is how light and dark drift apart. `color-scheme` is set in
+each case too, or date pickers and scrollbars keep the other theme's look.
+
+The login page and the error page have no member to ask, so they follow the
+device.
 
 ## Labels
 

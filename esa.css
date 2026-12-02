@@ -28,20 +28,65 @@
 
 body.wide { --page-max: 78rem; }
 
+/* ---------------------------------------------------------------------------
+   Dark mode, three ways in.
+ 
+   The colours are named once, below, and the two rules that apply them only
+   re-point the tokens.  Writing the palette out twice — once for the media
+   query and once for the explicit choice — is how light and dark drift apart,
+   and this stylesheet has already been bitten by a duplicated rule once.
+ 
+     no data-theme          follow the device
+     data-theme="dark"      forced dark, whatever the device says
+     data-theme="light"     forced light, likewise
+   --------------------------------------------------------------------------- */
+
+:root {
+  --dark-bg:        #17181a;
+  --dark-surface:   #1f2124;
+  --dark-ink:       #e7e6e3;
+  --dark-ink-soft:  #a3a9ad;
+  --dark-line:      #34373b;
+  --dark-accent:    #d08b5f;
+  --dark-accent-ink:#1a1206;
+  --dark-ok-bg:     #1b2b1f;  --dark-ok-ink:   #a8d7b3;  --dark-ok-line:   #2f5438;
+  --dark-warn-bg:   #2d2512;  --dark-warn-ink: #e8cb86;  --dark-warn-line: #574722;
+  --dark-err-bg:    #2e1b1b;  --dark-err-ink:  #efb2b2;  --dark-err-line:  #5c3030;
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg:        #17181a;
-    --surface:   #1f2124;
-    --ink:       #e7e6e3;
-    --ink-soft:  #a3a9ad;
-    --line:      #34373b;
-    --accent:    #d08b5f;
-    --accent-ink:#1a1206;
-    --ok-bg:     #1b2b1f;  --ok-ink:   #a8d7b3;  --ok-line:   #2f5438;
-    --warn-bg:   #2d2512;  --warn-ink: #e8cb86;  --warn-line: #574722;
-    --err-bg:    #2e1b1b;  --err-ink:  #efb2b2;  --err-line:  #5c3030;
+    --bg:        var(--dark-bg);
+    --surface:   var(--dark-surface);
+    --ink:       var(--dark-ink);
+    --ink-soft:  var(--dark-ink-soft);
+    --line:      var(--dark-line);
+    --accent:    var(--dark-accent);
+    --accent-ink:var(--dark-accent-ink);
+    --ok-bg:     var(--dark-ok-bg);    --ok-ink:   var(--dark-ok-ink);    --ok-line:   var(--dark-ok-line);
+    --warn-bg:   var(--dark-warn-bg);  --warn-ink: var(--dark-warn-ink);  --warn-line: var(--dark-warn-line);
+    --err-bg:    var(--dark-err-bg);   --err-ink:  var(--dark-err-ink);   --err-line:  var(--dark-err-line);
+    color-scheme: dark;
   }
 }
+
+:root[data-theme="dark"] {
+  --bg:        var(--dark-bg);
+  --surface:   var(--dark-surface);
+  --ink:       var(--dark-ink);
+  --ink-soft:  var(--dark-ink-soft);
+  --line:      var(--dark-line);
+  --accent:    var(--dark-accent);
+  --accent-ink:var(--dark-accent-ink);
+  --ok-bg:     var(--dark-ok-bg);    --ok-ink:   var(--dark-ok-ink);    --ok-line:   var(--dark-ok-line);
+  --warn-bg:   var(--dark-warn-bg);  --warn-ink: var(--dark-warn-ink);  --warn-line: var(--dark-warn-line);
+  --err-bg:    var(--dark-err-bg);   --err-ink:  var(--dark-err-ink);   --err-line:  var(--dark-err-line);
+  color-scheme: dark;
+}
+
+/* Forced light has nothing to re-point — the :root defaults are light — but it
+   must tell the browser, or date pickers and scrollbars stay dark. */
+:root[data-theme="light"] { color-scheme: light; }
 
 * { box-sizing: border-box; }
 
@@ -509,3 +554,7 @@ pre.addresses {
    interests wrap into columns rather than run down the page. */
 .filter-groups + .filter-groups { margin-top: 0.6rem; }
 .filter-groups .group-ticks { max-height: 11rem; overflow-y: auto; }
+
+/* Radio buttons want the same treatment as the tick boxes. */
+label input[type="radio"] { margin-right: 0.4rem; }
+.groups-list label .hint { margin-left: 1.4rem; }

@@ -142,6 +142,25 @@ class Auth
     }
 
 
+    /**
+     * The logged-in member's chosen appearance: 'light', 'dark', or null to
+     * follow whatever the device prefers.
+     *
+     * Anything else stored — an older value, or a hand-edited row — is
+     * treated as null rather than written into the page, so a bad value can
+     * never put an attribute the stylesheet does not understand on <html>.
+     */
+    public static function theme(): ?string
+    {
+        $value = self::$member['Theme'] ?? null;
+        return in_array($value, self::THEMES, true) ? $value : null;
+    }
+
+
+    /** The appearances a member may choose, besides following the device. */
+    public const THEMES = ['light', 'dark'];
+
+
     public static function sessionId(): ?int
     {
         return self::$session ? (int) self::$session['Session_ID'] : null;
