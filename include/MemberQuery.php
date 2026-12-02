@@ -87,6 +87,11 @@ class MemberQuery
     {
         $out = [];
 
+        $paid = $_GET['paid'] ?? $_POST['paid'] ?? '';
+        if ($paid === 'paid' || $paid === 'unpaid') {
+            $out['paid'] = $paid;
+        }
+
         $category = $_GET['category'] ?? $_POST['category'] ?? null;
         if ($category === 'none') {
             $out['category'] = 'none';
@@ -162,6 +167,9 @@ class MemberQuery
     {
         $params = [];
         if ($noEmailOnly) { $params['noemail'] = 1; }
+        if (in_array($extra['paid'] ?? null, ['paid', 'unpaid'], true)) {
+            $params['paid'] = $extra['paid'];
+        }
         if (($extra['category'] ?? null) === 'none' || is_int($extra['category'] ?? null)) {
             $params['category'] = $extra['category'];
         }
@@ -280,9 +288,37 @@ class MemberQuery
             }
         }
 
+        // Payment status, from Paid_Until against today.
+        //
+        // The date is bound from PHP rather than compared with CURDATE(),
+        // because the database server's idea of today is its own: on shared
+        // hosting it is quite likely to be UTC while the application works in
+        // Melbourne time, and a membership that lapses a few hours early is
+        // the sort of thing nobody notices until they are chasing the wrong
+        // person.
+        //
+        // A member with no Paid_Until at all counts as not paid.  Most of an
+        // imported register will arrive that way, and "not paid" is read as
+        // "not known to be paid" — which is who you want in front of you when
+        // chasing renewals.
+        $paid = $extra['paid'] ?? null;
+        if ($paid === 'paid') {
+            $where[] = 'm.`Paid_Until` IS NOT NULL AND m.`Paid_Until` >= ?';
+            $params[] = date('Y-m-d');
+        } elseif ($paid === 'unpaid') {
+            $where[] = '(m.`Paid_Until` IS NULL OR m.`Paid_Until` < ?)';
+            $params[] = date('Y-m-d');
+        }
+
         // Member category.  The string 'none' is a real choice — "who has not
         // been given a category yet" is a question worth asking of imported
         // data — so it is distinct from the parameter being absent.
+        if (($extra['paid'] ?? null) === 'paid') {
+            $parts[] = 'paid up';
+        } elseif (($extra['paid'] ?? null) === 'unpaid') {
+            $parts[] = 'not paid up';
+        }
+
         $category = $extra['category'] ?? null;
         if ($category === 'none') {
             $where[] = 'm.`Category_ID` IS NULL';
@@ -379,6 +415,12 @@ class MemberQuery
                 $joiner = $groupMatch === 'all' ? ' and ' : ' or ';
                 $parts[] = 'in ' . ($names ? implode(', ', $names) . $joiner . $last : $last);
             }
+        }
+
+        if (($extra['paid'] ?? null) === 'paid') {
+            $parts[] = 'paid up';
+        } elseif (($extra['paid'] ?? null) === 'unpaid') {
+            $parts[] = 'not paid up';
         }
 
         $category = $extra['category'] ?? null;

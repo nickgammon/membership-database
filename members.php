@@ -113,6 +113,7 @@ function listUrl(array $changes = []): string
         'q'          => getStr('q'),
         'group'      => MemberQuery::groupIds(),
         'groupmatch' => MemberQuery::groupMatch() === 'all' ? 'all' : null,
+        'paid'          => $extra['paid'] ?? null,
         'category'      => $extra['category'] ?? null,
         'interest'      => $extra['interest'] ?? null,
         'interestmatch' => ($extra['interestmatch'] ?? 'any') === 'all' ? 'all' : null,
@@ -143,6 +144,15 @@ Page::top('Members', '', 'wide');
       <label for="q" class="visually-hidden">Search</label>
       <input type="search" id="q" name="q" value="<?= he($query) ?>"
              placeholder="Name, organisation, email, phone, address&hellip;" autofocus>
+    </p>
+
+    <p>
+      <label for="paid">Payment</label>
+      <select id="paid" name="paid">
+        <option value="">All</option>
+        <option value="paid"<?= ($extra['paid'] ?? '') === 'paid' ? ' selected' : '' ?>>Paid up</option>
+        <option value="unpaid"<?= ($extra['paid'] ?? '') === 'unpaid' ? ' selected' : '' ?>>Not paid</option>
+      </select>
     </p>
 
     <p>

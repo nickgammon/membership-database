@@ -143,6 +143,14 @@ holding three of the chosen interests still appears once; all-of is one
 Category is a single dropdown, since a member is in exactly one. It also
 offers **No category**, which is a real question of imported data.
 
+**Payment** is All, Paid up or Not paid, worked out from `Paid_Until`
+against today. A member with no paid-until date at all counts as **not
+paid**: most of an imported register will arrive that way, and "not paid"
+is read as "not known to be paid", which is who you want in front of you
+when chasing renewals. Today itself counts as paid up. Note that
+complimentary members have no paid-until date either, so they appear under
+Not paid — combine with the category filter to leave them out of a chase.
+
 The blocks combine: interested in paintings or drawings, *and* skilled in
 cataloguing and research, *and* in a given group, *and* in a category. The
 whole combination carries through to the labels and the email list.
