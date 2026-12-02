@@ -311,6 +311,19 @@ Page::top('Members', '', 'wide');
                                . he(implode(', ', $values)) . '</div>';
               }
           }
+
+          // The member's own notes, last.  Flattened to one line and cut
+          // short: a note can run to paragraphs, and one long one would
+          // stretch every row of the list.  The full text is a click away on
+          // the member's own page, and hovering shows it here.
+          $ownNotes = trim(preg_replace('/\s+/', ' ', (string) ($m['Notes'] ?? '')));
+          if ($ownNotes !== '') {
+              $shown = mb_strlen($ownNotes) > 110
+                  ? rtrim(mb_substr($ownNotes, 0, 110)) . '…'
+                  : $ownNotes;
+              $noteLines[] = '<div title="' . he($ownNotes) . '">'
+                           . '<span class="note-label">Notes:</span> ' . he($shown) . '</div>';
+          }
         ?>
         <td class="member-notes<?= $noteLines ? '' : ' no-notes' ?>"><?= implode('', $noteLines) ?></td>
         <td class="date"><?= he(showDate($m['Date_Joined'])) ?></td>

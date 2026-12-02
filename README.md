@@ -18,8 +18,9 @@ no JavaScript beyond two `confirm()` prompts.
 - Staying logged in on several machines at once, each revocable separately.
 - Email lists, de-duplicated and split into batches your mail provider will accept.
 - Address labels onto any label stationery, printed by the browser.
-- Member categories, interests and skills, each searchable, and shown together
-  in the member list's Notes column.
+- Member categories, interests and skills, each searchable. The member list's
+  Notes column shows a member's groups, skills, interests and own notes,
+  one line each, only where there is something to show.
 - Payments: one row per payment received, with the history kept.
 - Groups, categories, interests, skills, contact types and label stationery
   all maintainable in the browser.
