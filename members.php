@@ -107,9 +107,11 @@ function listUrl(array $changes = []): string
         'q'          => getStr('q'),
         'group'      => MemberQuery::groupIds(),
         'groupmatch' => MemberQuery::groupMatch() === 'all' ? 'all' : null,
-        'category'   => $extra['category'] ?? null,
-        'interest'   => $extra['interest'] ?? null,
-        'skill'      => $extra['skill'] ?? null,
+        'category'      => $extra['category'] ?? null,
+        'interest'      => $extra['interest'] ?? null,
+        'interestmatch' => ($extra['interestmatch'] ?? 'any') === 'all' ? 'all' : null,
+        'skill'         => $extra['skill'] ?? null,
+        'skillmatch'    => ($extra['skillmatch'] ?? 'any') === 'all' ? 'all' : null,
         'status'     => getStr('status', 'current'),
         'sort'       => getStr('sort', 'name'),
         'page'       => reqInt('page'),
@@ -170,67 +172,70 @@ Page::top('Members', '', 'wide');
     </p>
   </div>
 
-  <?php if ($allGroups): ?>
-    <fieldset class="filter-groups">
-      <legend>
-        Groups
-        <?php if (count($allGroups) > 1): ?>
-          &mdash;
-          <select name="groupmatch" class="inline-select">
-            <option value="any"<?= $groupMatch === 'any' ? ' selected' : '' ?>>in any of those ticked</option>
-            <option value="all"<?= $groupMatch === 'all' ? ' selected' : '' ?>>in all of those ticked</option>
-          </select>
+  <?php
+  /**
+   * One block of tick boxes with its any/all chooser.
+   *
+   * Groups, interests and skills are picked the same way, so they are
+   * rendered by the same function: three hand-written copies would drift,
+   * and the next such list should cost one call.
+   */
+  function filterTicks(string $legend, string $field, array $items, string $idKey,
+                       array $selected, string $matchValue, string $hint): void
+  {
+      if (!$items) {
+          return;
+      }
+      ?>
+      <fieldset class="filter-groups">
+        <legend>
+          <?= he($legend) ?>
+          <?php if (count($items) > 1): ?>
+            &mdash;
+            <select name="<?= he($field) ?>match" class="inline-select">
+              <option value="any"<?= $matchValue === 'any' ? ' selected' : '' ?>>any of those ticked</option>
+              <option value="all"<?= $matchValue === 'all' ? ' selected' : '' ?>>all of those ticked</option>
+            </select>
+          <?php endif; ?>
+        </legend>
+        <ul class="group-ticks">
+          <?php foreach ($items as $item): ?>
+            <li>
+              <label>
+                <input type="checkbox" name="<?= he($field) ?>[]"
+                       value="<?= (int) $item[$idKey] ?>"
+                  <?= in_array((int) $item[$idKey], $selected, true) ? ' checked' : '' ?>>
+                <?= he($item['Name']) ?>
+              </label>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+        <?php if ($hint !== ''): ?>
+          <span class="hint"><?= $hint ?></span>
         <?php endif; ?>
-      </legend>
-      <ul class="group-ticks">
-        <?php foreach ($allGroups as $g): ?>
-          <li>
-            <label>
-              <input type="checkbox" name="group[]" value="<?= (int) $g['Group_ID'] ?>"
-                <?= in_array((int) $g['Group_ID'], $groupIds, true) ? ' checked' : '' ?>>
-              <?= he($g['Name']) ?>
-            </label>
-          </li>
-        <?php endforeach; ?>
-      </ul>
-      <span class="hint">
-        Tick none for everybody. Tick several to combine them &mdash; weekday and
-        weekend volunteers together, say.
-      </span>
-      <div class="filter-extra">
-        <p>
-          <label for="interest">Interested in</label>
-          <select id="interest" name="interest">
-            <option value="">Anything</option>
-            <?php foreach ($allInterests as $i): ?>
-              <option value="<?= (int) $i['Interest_ID'] ?>"
-                <?= ($extra['interest'] ?? null) === (int) $i['Interest_ID'] ? ' selected' : '' ?>>
-                <?= he($i['Name']) ?>
-              </option>
-            <?php endforeach; ?>
-          </select>
-        </p>
-        <p>
-          <label for="skill">Skilled in</label>
-          <select id="skill" name="skill">
-            <option value="">Anything</option>
-            <?php foreach ($allSkills as $k): ?>
-              <option value="<?= (int) $k['Skill_ID'] ?>"
-                <?= ($extra['skill'] ?? null) === (int) $k['Skill_ID'] ? ' selected' : '' ?>>
-                <?= he($k['Name']) ?>
-              </option>
-            <?php endforeach; ?>
-          </select>
-        </p>
-        <p class="filter-tick">
-          <label>
-            <input type="checkbox" name="noemail" value="1"<?= $noEmailOnly ? ' checked' : '' ?>>
-            Only members with no email address
-          </label>
-        </p>
-      </div>
-    </fieldset>
-  <?php endif; ?>
+      </fieldset>
+      <?php
+  }
+
+  filterTicks('Groups', 'group', $allGroups, 'Group_ID', $groupIds, $groupMatch,
+      'Tick none for everybody. Tick several to combine them &mdash; weekday and '
+      . 'weekend volunteers together, say.');
+
+  filterTicks('Interests', 'interest', $allInterests, 'Interest_ID',
+      $extra['interest'] ?? [], $extra['interestmatch'] ?? 'any',
+      'For a mailout to everybody interested in paintings <em>or</em> drawings, '
+      . 'tick both and leave it on <em>any</em>.');
+
+  filterTicks('Skills', 'skill', $allSkills, 'Skill_ID',
+      $extra['skill'] ?? [], $extra['skillmatch'] ?? 'any', '');
+  ?>
+
+  <p class="filter-extra">
+    <label>
+      <input type="checkbox" name="noemail" value="1"<?= $noEmailOnly ? ' checked' : '' ?>>
+      Only members with no email address
+    </label>
+  </p>
 </form>
 
 <?php if (!$members): ?>

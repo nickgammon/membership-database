@@ -79,11 +79,9 @@ class MemberQuery
      * The category, interest and skill asked for, as an array to pass to
      * where(), describe() and selectionParams().
      *
-     * Each is a single choice rather than a multi-select: there may be thirty
-     * interests, which would swamp the filter bar as tick boxes, and the
-     * question being asked is "who is interested in stamps", not a
-     * combination.  Groups stayed tick boxes because there are few of them
-     * and combining them is the whole point.
+     * Category is a single choice; interests and skills are lists combined
+     * with any or all, exactly as the groups are, because a mailout to
+     * everybody interested in paintings or drawings is one selection.
      */
     public static function extraFilters(): array
     {
@@ -96,10 +94,37 @@ class MemberQuery
             $out['category'] = (int) $category;
         }
 
-        foreach (['interest', 'skill'] as $name) {
-            $v = $_GET[$name] ?? $_POST[$name] ?? null;
-            if (is_scalar($v) && preg_match('/^\d+$/', (string) $v)) {
-                $out[$name] = (int) $v;
+        // Interests and skills are chosen the same way groups are: several at
+        // once, combined with any or all.  A mailout to everybody interested
+        // in paintings or drawings is one selection, not two.  A bare
+        // interest=2 is still understood, so links from the interests page
+        // and older bookmarks keep working.
+        foreach (['interest' => INTEREST_TABLE, 'skill' => SKILL_TABLE] as $name => $table) {
+            $raw = $_GET[$name] ?? $_POST[$name] ?? null;
+            $ids = [];
+            foreach (is_array($raw) ? $raw : [$raw] as $v) {
+                if (is_scalar($v) && preg_match('/^\d+$/', (string) $v)) {
+                    $ids[] = (int) $v;
+                }
+            }
+            $ids = array_values(array_unique($ids));
+
+            if ($ids) {
+                // Drop ids that no longer exist, so the tick boxes, the
+                // heading and the query keep agreeing after a deletion.
+                $key  = $name === 'interest' ? 'Interest_ID' : 'Skill_ID';
+                $real = array_map('intval', Database::fetchList(
+                    'SELECT `' . $key . '` FROM `' . $table . '`
+                      WHERE `' . $key . '` IN (' . implode(',', array_fill(0, count($ids), '?')) . ')',
+                    $ids
+                ));
+                $ids = array_values(array_intersect($ids, $real));
+            }
+
+            if ($ids) {
+                $out[$name] = $ids;
+                $mode = $_GET[$name . 'match'] ?? $_POST[$name . 'match'] ?? '';
+                $out[$name . 'match'] = $mode === 'all' ? 'all' : 'any';
             }
         }
 
@@ -137,9 +162,18 @@ class MemberQuery
     {
         $params = [];
         if ($noEmailOnly) { $params['noemail'] = 1; }
-        foreach (['category', 'interest', 'skill'] as $name) {
-            $v = $extra[$name] ?? null;
-            if ($v === 'none' || is_int($v)) { $params[$name] = $v; }
+        if (($extra['category'] ?? null) === 'none' || is_int($extra['category'] ?? null)) {
+            $params['category'] = $extra['category'];
+        }
+        foreach (['interest', 'skill'] as $name) {
+            $ids = $extra[$name] ?? [];
+            if (!is_array($ids) || !$ids) {
+                continue;
+            }
+            $params[$name] = $ids;
+            if (count($ids) > 1 && ($extra[$name . 'match'] ?? 'any') === 'all') {
+                $params[$name . 'match'] = 'all';
+            }
         }
         if ($query !== '')   { $params['q'] = $query; }
         if ($groupIds)       { $params['group'] = $groupIds; }
@@ -257,20 +291,35 @@ class MemberQuery
             $params[] = $category;
         }
 
-        // An interest or a skill: "everyone interested in stamps".  EXISTS
-        // rather than a join, so a member does not appear twice.
+        // Interests and skills, each combined with any or all, exactly as the
+        // groups are.  Any-of is one EXISTS with an IN list rather than a
+        // join, so a member holding three of the chosen interests still
+        // yields one row; all-of is one EXISTS each, ANDed.
         foreach ([
             'interest' => [MEMBER_INTEREST_TABLE, 'Interest_ID'],
             'skill'    => [MEMBER_SKILL_TABLE,    'Skill_ID'],
         ] as $name => [$linkTable, $keyColumn]) {
-            $wanted = $extra[$name] ?? null;
-            if (!is_int($wanted)) {
+            $wanted = $extra[$name] ?? [];
+            if (!is_array($wanted) || !$wanted) {
                 continue;
             }
-            $where[] = 'EXISTS (SELECT 1 FROM `' . $linkTable . '` l
-                                 WHERE l.`Member_ID` = m.`Member_ID`
-                                   AND l.`' . $keyColumn . '` = ?)';
-            $params[] = $wanted;
+
+            if (($extra[$name . 'match'] ?? 'any') === 'all') {
+                foreach ($wanted as $id) {
+                    $where[] = 'EXISTS (SELECT 1 FROM `' . $linkTable . '` l
+                                         WHERE l.`Member_ID` = m.`Member_ID`
+                                           AND l.`' . $keyColumn . '` = ?)';
+                    $params[] = $id;
+                }
+            } else {
+                $holes = implode(', ', array_fill(0, count($wanted), '?'));
+                $where[] = 'EXISTS (SELECT 1 FROM `' . $linkTable . '` l
+                                     WHERE l.`Member_ID` = m.`Member_ID`
+                                       AND l.`' . $keyColumn . '` IN (' . $holes . '))';
+                foreach ($wanted as $id) {
+                    $params[] = $id;
+                }
+            }
         }
 
         // Members an email cannot reach.  The point of it is to label exactly
@@ -344,15 +393,26 @@ class MemberQuery
         }
 
         foreach (['interest' => INTEREST_TABLE, 'skill' => SKILL_TABLE] as $name => $table) {
-            if (!is_int($extra[$name] ?? null)) {
+            $ids = $extra[$name] ?? [];
+            if (!is_array($ids) || !$ids) {
                 continue;
             }
             $key = $name === 'interest' ? 'Interest_ID' : 'Skill_ID';
-            $label = Database::fetchColumn(
-                'SELECT `Name` FROM `' . $table . '` WHERE `' . $key . '` = ?', [$extra[$name]]);
-            if ($label !== null) {
-                $parts[] = ($name === 'interest' ? 'interested in ' : 'skilled in ') . $label;
+            $names = Database::fetchList(
+                'SELECT `Name` FROM `' . $table . '`
+                  WHERE `' . $key . '` IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')
+                  ORDER BY `Sort_Order`, `Name`',
+                $ids
+            );
+            if (!$names) {
+                continue;
             }
+            // "interested in Paintings or Drawings" reads as the filter
+            // behaves, which matters on a label-sheet heading.
+            $last   = array_pop($names);
+            $joiner = ($extra[$name . 'match'] ?? 'any') === 'all' ? ' and ' : ' or ';
+            $list   = $names ? implode(', ', $names) . $joiner . $last : $last;
+            $parts[] = ($name === 'interest' ? 'interested in ' : 'skilled in ') . $list;
         }
 
         if ($noEmailOnly) {
