@@ -19,7 +19,22 @@ because it exists on this development machine — the deployment target is share
 
 `README.md` documents the application for whoever maintains it and is kept current. Read it for
 feature detail rather than re-deriving behaviour from the code. This file covers only what a
-session needs that the code does not make obvious.
+session needs that the code does not make obvious. `INSTALL.md` is the third: for whoever is
+handed a copy and has to get it running. Keep both current — a new filter, page or Setup list
+belongs in the README, and anything that changes what an installation needs belongs in
+INSTALL.md.
+
+**Licence: BSD 3-Clause**, `LICENSE` in the project root, copyright Nick Gammon 2026 — the year
+it was written, matching the footer credit and deliberately not `date('Y')`. Every `.php` file in
+the tree carries the same three-line header immediately after `<?php`, ending in
+`SPDX-License-Identifier: BSD-3-Clause`, so **a new PHP file needs it too**:
+
+```php
+<?php
+// Membership database.  Copyright (c) 2026 Nick Gammon.
+// BSD 3-Clause licence: see LICENSE in the project root.
+// SPDX-License-Identifier: BSD-3-Clause
+```
 
 ## Running and testing
 

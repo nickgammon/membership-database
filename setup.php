@@ -1,4 +1,8 @@
 <?php
+// Membership database.  Copyright (c) 2026 Nick Gammon.
+// BSD 3-Clause licence: see LICENSE in the project root.
+// SPDX-License-Identifier: BSD-3-Clause
+
 /**
  * A hub for the reference data: the lists that the member records draw on.
  *
