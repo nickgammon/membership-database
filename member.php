@@ -39,11 +39,23 @@ if ($isNew) {
 $mayEdit  = Auth::can('edit');
 $mayAdmin = Auth::can('admin');
 
+// Alphabetical, these being lists to find a name in by eye.  The curated
+// Sort_Order is still what the maintenance pages show, being where it is set,
+// and for contact types it still decides which of several details gets used
+// on a label or in an email list -- see MemberQuery.
 $contactTypes = Database::fetchAll(
-    'SELECT * FROM `' . CONTACT_TYPE_TABLE . '` ORDER BY `Sort_Order`, `Description`'
+    'SELECT * FROM `' . CONTACT_TYPE_TABLE . '` ORDER BY `Description`'
 );
 $allGroups = Database::fetchAll(
-    'SELECT * FROM `' . GROUP_TABLE . '` ORDER BY `Sort_Order`, `Name`'
+    'SELECT * FROM `' . GROUP_TABLE . '` ORDER BY `Name`'
+);
+
+// What a fresh contact row starts on, pinned rather than left to fall out as
+// whatever happens to be the first option: alphabetising the list above would
+// otherwise have quietly moved the default from Salutation to Business phone.
+$defaultContactType = (int) Database::fetchColumn(
+    'SELECT `Contact_Type_ID` FROM `' . CONTACT_TYPE_TABLE . '`
+      ORDER BY `Sort_Order`, `Description` LIMIT 1'
 );
 $allCategories = Database::fetchAll(
     'SELECT * FROM `' . CATEGORY_TABLE . '` ORDER BY `Sort_Order`, `Name`'
@@ -1306,7 +1318,7 @@ Page::top($isNew ? 'Add a member' : $title, '');
           $pKind = $pendingRow ? (string) $pendingRow['Kind'] : '';
           $pVal  = $pendingRow ? (string) $pendingRow['Contact'] : '';
           $pErr  = $pendingRow['Error'] ?? null;
-          $pType = $pendingRow ? (int) $pendingRow['Contact_Type_ID'] : 0;
+          $pType = $pendingRow ? (int) $pendingRow['Contact_Type_ID'] : $defaultContactType;
         ?>
         <tr<?= $pErr ? ' class="row-error"' : '' ?>>
           <td>

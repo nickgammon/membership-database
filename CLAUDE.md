@@ -317,13 +317,27 @@ each so they cannot drift apart. Any-of is one `EXISTS` with an `IN` list rather
 so a member in three chosen groups still yields one row. A bare `group=5` is still accepted so older links keep working, and ids of deleted groups are
 dropped.
 
-`filterTicks()` sorts its list alphabetically, whatever order the rows come out of the database
-in. Everywhere else — the member's own record, the maintenance pages — keeps the curated
-`Sort_Order`, which puts Administrator, Secretary and Treasurer first. The two orders are both
-right for what they are: assigning a group wants the important ones at the top, searching for one
-wants to find a name by eye. Sorting happens in the one renderer rather than in the three queries,
-so the three lists cannot drift apart. It is `strnatcasecmp`, not `Collator`: `intl` is not among
-the extensions the live host promises.
+**Every list a person picks from is alphabetical**, whatever order the rows come out of the
+database in: the tick boxes and dropdowns on the member form, the search filters, the summary.
+These are lists you find a name in by eye, and a curated order is no help at all — asked for
+Trade cards, nobody scans eleven interests in the order somebody once seeded them. `filterTicks()`
+sorts in the renderer, so the three filter lists cannot drift apart; `MemberQuery::all()` and
+`member.php`'s own queries order by name at the source. It is `strnatcasecmp` where it is done in
+PHP, not `Collator`: `intl` is not among the extensions the live host promises.
+
+`Sort_Order` survives in exactly two places, and both are deliberate:
+
+1. **The maintenance pages** — `groups.php`, `tags.php`, `contact_types.php`,
+   `member_categories.php` — show it, because they are where it is set. A page that let you
+   reorder a list but would not show you that order would be useless.
+2. **Contact-type precedence**, `ORDER BY t.Sort_Order, c.Preferred DESC`, which decides *which*
+   of several details a label or an email list uses. That is behaviour, not presentation; see
+   **The contact model**. Do not alphabetise it.
+
+One trap when reordering a list that feeds a `<select>` with no blank option: the first entry is
+what a new row defaults to. Alphabetising the contact types would have moved the default from
+Salutation to Business phone as a side effect, so `member.php` pins `$defaultContactType` from
+`Sort_Order` instead of letting it fall out of the display order.
 
 Reachability is two independent filters, `email=yes|no` and `post=yes|no`,
 each a dropdown on the member list. `post` is defined with the same

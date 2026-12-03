@@ -443,7 +443,7 @@ class MemberQuery
             $names = Database::fetchList(
                 'SELECT `Name` FROM `' . GROUP_TABLE . '`
                   WHERE `Group_ID` IN (' . implode(', ', array_fill(0, count($groupIds), '?')) . ')
-                  ORDER BY `Sort_Order`, `Name`',
+                  ORDER BY `Name`',
                 $groupIds
             );
             if ($names) {
@@ -481,7 +481,7 @@ class MemberQuery
             $names = Database::fetchList(
                 'SELECT `Name` FROM `' . $table . '`
                   WHERE `' . $key . '` IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')
-                  ORDER BY `Sort_Order`, `Name`',
+                  ORDER BY `Name`',
                 $ids
             );
             if (!$names) {

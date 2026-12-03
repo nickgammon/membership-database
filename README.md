@@ -112,6 +112,14 @@ that is what their members could already do.
 
 `setup.php` is a hub for the three lists member records draw on.
 
+Each Setup page lists its entries in the **sort order you give them**, since
+that is where the order is set. Everywhere a person *picks* from one of these
+lists — the tick boxes and dropdowns on a member's record, the search filters,
+the summary — the entries are listed **alphabetically** instead, because there
+you are looking for a name by eye. The sort order still does one job beyond
+Setup: for contact types it decides which of several details gets used on a
+label or in an email list.
+
 - **`groups.php`** — add, rename and delete groups. A group in use cannot be
   deleted; the page says how many members are in it and who they are. The page
   also refuses to take the login flag off the only group granting *you* access,

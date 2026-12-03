@@ -54,15 +54,12 @@ $allGroups = Database::fetchAll(
     'SELECT * FROM `' . GROUP_TABLE . '` ORDER BY `Name`');
 $allCategories = Database::fetchAll(
     'SELECT * FROM `' . CATEGORY_TABLE . '` ORDER BY `Name`');
+
+// Everything on this page is listed alphabetically, as the search form's tick
+// boxes are, so the two read the same way.  MemberTags::all() now orders by
+// name itself, so there is nothing to re-sort here.
 $allInterests = MemberTags::all('interest');
 $allSkills    = MemberTags::all('skill');
-
-// Alphabetical, as the search form's tick boxes are, so the two read the same
-// way.  MemberTags::all() keeps its curated Sort_Order for the edit form.
-$byName = fn(array $a, array $b): int
-    => strnatcasecmp((string) $a['Name'], (string) $b['Name']);
-usort($allInterests, $byName);
-usort($allSkills, $byName);
 
 Page::top('Summary', '', 'wide');
 ?>

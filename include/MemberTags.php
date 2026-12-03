@@ -55,12 +55,18 @@ class MemberTags
     }
 
 
-    /** Every entry in a kind's reference list. */
+    /**
+     * Every entry in a kind's reference list, alphabetically.
+     *
+     * The tick boxes that use this are a list to find a name in by eye, so
+     * the curated Sort_Order is no help; tags.php keeps it, through
+     * allWithCounts() below, being the page where it is set.
+     */
     public static function all(string $name): array
     {
         $k = self::kind($name);
         return $k === null ? [] : Database::fetchAll(
-            'SELECT * FROM `' . $k['table'] . '` ORDER BY `Sort_Order`, `Name`'
+            'SELECT * FROM `' . $k['table'] . '` ORDER BY `Name`'
         );
     }
 
