@@ -6,7 +6,13 @@ code — the name, the database and the behaviour all come from a configuration
 file outside the web root.
 
 No framework, no Composer, no npm. Plain PHP 8 with PDO/MySQL, one stylesheet,
-no JavaScript beyond two `confirm()` prompts.
+and almost no JavaScript — two `confirm()` prompts, a Copy button on the email
+list, and Ctrl+Enter to save. Nothing on any page needs script in order to
+work.
+
+**Installing it** is [INSTALL.md](INSTALL.md), written for somebody who has
+just been handed a copy. This file says what it does and how to run it.
+Licensed under the [BSD 3-Clause licence](LICENSE).
 
 ## What it does today
 
@@ -33,10 +39,19 @@ no JavaScript beyond two `confirm()` prompts.
 - Contact values checked as they are entered, according to their kind.
 - A light or dark appearance, chosen per member or left to follow the device.
 - An append-only audit log of logins, failures and record changes.
+- A summary page counting the register against every one of the member list's
+  filters, each number a link to the members it counted.
+- Two people may edit the same member at once: a save writes only the fields
+  that editor actually changed, and says so rather than overwriting silently
+  when both have changed the same one.
+- Every list a person picks a name out of is alphabetical, whatever order the
+  rows were created in.
+- Ctrl+Enter saves the member form, which earns its keep in the notes and the
+  addresses where Enter has to start a new line.
 
-Not built yet, deliberately: family memberships, subscription payments, member
-self-service, mailing-list and label output. Those wait until the society says
-how they want them to work.
+Not built yet, deliberately: family memberships, online subscription payments
+and member self-service. Those wait until the society says how they want them
+to work.
 
 ## Shape of the data
 
@@ -53,7 +68,6 @@ how they want them to work.
 | `esa_interest` / `esa_member_interest` | What members collect or care about; many-to-many. |
 | `esa_skill` / `esa_member_skill` | What members can help with; same shape as interests. |
 | `esa_payment` | One row per payment received, so the history survives. |
-
 | `esa_label` | One row per kind of label sheet, holding the exact geometry in millimetres. The idea is borrowed from the Heidelberg Historical Society's label table; nothing is shared with it. |
 | `esa_audit` | Append-only log. No foreign key on `Member_ID` on purpose: the log outlives the row, so deleting a member does not erase the evidence. |
 
@@ -108,9 +122,135 @@ A new group starts with nothing ticked. The groups that existed before this
 feature arrived — in practice Administrator — were given all three, because
 that is what their members could already do.
 
+## Setting people up
+
+Everything below needs *administer*. There is one rule behind all of it:
+**being able to log in and being allowed to do things are two separate
+switches**, and both are data. A login is a username and password on a
+member's own record; what it may do comes from the groups that member is in.
+Neither is a code change, and both are re-read on every request — so anything
+you do here takes effect on the person's very next click, in every browser
+they are signed in on.
+
+### Giving somebody a login
+
+1. **Find or add the member.** A login belongs to a person on the register,
+   not to an abstract account. *Add member* if they are not there yet.
+2. On their record, scroll to the **Login** panel — visible only to an
+   administrator. Give them a **username** (3 to 60 characters: letters,
+   digits, dot, dash or underscore) and a **password** twice. Ten characters
+   minimum, and no composition rules: length is what helps, and a committee
+   should not be made to invent punctuation. Press **Save login**.
+3. **Put them in a group that grants access.** This is the step people forget,
+   and the panel says so: a username and password alone do not let anybody in.
+   Tick the group in the **Groups** panel on the same record — *Secretary*,
+   *Treasurer*, *Administrator*, or whatever you have made — and save.
+
+The panel then says who they sign in as, and when they last did. If they are
+not in any group that grants access it says that too, rather than leaving you
+to find out from them.
+
+Tell them the password by some means other than email if you can, and let them
+change it on *My account* — a password you chose for somebody is a password two
+people know.
+
+### Taking access away
+
+Four ways, for four different situations:
+
+| | |
+|---|---|
+| **Suspended**, in the Login panel | Blocks signing in and keeps everything else. The right one for "we are not sure yet" or a lost laptop. |
+| Untick the groups that grant access | They keep the login and become an ordinary member again. Their sessions end on their next click. |
+| **Remove this login** | Takes the username and password off the record. The member stays on the register with all their history. |
+| A **leaving date** | They are no longer a current member and can no longer log in, whatever groups they are in. |
+
+Deleting the member record is the fifth and worst way; prefer a leaving date,
+which keeps the history.
+
+### What people can do for themselves
+
+*My account* needs no powers at all, so anybody with a login has it. It shows
+who they are, lets them change their **own** password (which asks for the
+current one first), choose **light, dark or follow-the-device**, and see
+**every browser they are signed in on** with the option to sign any one of
+them out. That last is what to use after losing a phone.
+
+An account with a login and none of the three powers lands there and can reach
+nothing else. That is not a misconfiguration: it is the shape member
+self-service would take if the society ever asks for it.
+
+### Making a group
+
+*Setup → Groups → Add a group.* A group does two unrelated jobs, and a given
+group usually does only one of them:
+
+- **Picking people out** for a mailing or a roster — *Newsletter contributor*,
+  *Volunteer*. Leave every tick box clear. These show up as filters on the
+  member list, the email list and the labels.
+- **Granting access** — *Administrator*, *Secretary*, *Treasurer*. Tick
+  **Members of this group may log in**, then one of *Look at the register*,
+  *Change member records* or *Administer the system*.
+
+A new group starts with nothing ticked, which is the safe default: it is a
+mailing group until somebody deliberately makes it more.
+
+The higher powers include the lower, so **tick only the highest one you
+mean**. *Administer* on its own is a complete administrator. Ticking
+*Change* alone is a working editor, not an account that can alter records it
+cannot see.
+
+Name and description are free text and safe to rename at any time; nothing in
+the code depends on the wording. **Order** decides where the group appears in
+lists on the maintenance pages — leave gaps of ten so a new one can slot in.
+
+A group with members in it cannot be deleted, and the page says how many and
+who. Empty it first, or leave it alone.
+
+### The guards, and why they are there
+
+The pages refuse a handful of things that would otherwise take effect on your
+own next click and lock you out of your own register:
+
+- You cannot remove **your own** login-granting group, your own
+  administration, your own leaving date or your own record.
+- You cannot take the login or administration flag off the **only** group
+  granting it to you.
+- The system refuses to reach **nought administrators**: the last
+  administrator cannot drop their own administration. With no administrator,
+  Setup is unreachable and the only way back is a command line the society's
+  hosting may not give you.
+- An **editor cannot hand out access**. Groups that grant anything appear on
+  the member form greyed out and labelled, and setting a password is
+  administration rather than editing — otherwise an editor could set an
+  administrator's password and be an administrator two clicks later.
+
+Each of those exists because of a specific way it can go wrong, not out of
+caution. If you are genuinely the only administrator and need to stop being
+one, make somebody else an administrator first.
+
+### Locked out
+
+After `max_failed_logins` wrong passwords (5 by default) an account locks for
+`lockout_minutes` (15). The member's Login panel shows the lock and the time
+it expires, and pressing **Save login** clears it immediately — with or
+without a new password. If the lock is on the only administrator, the way back
+is the command line: `php bin/make_admin.php <given> <family> <username>` with
+the username that already exists resets its password and clears the lock. See
+[INSTALL.md](INSTALL.md).
+
+### The rest of the reference data
+
+Contact types, member categories, interests, skills and label stationery are
+all maintained the same way, from *Setup*. What each one does, and what it is
+safe to change, is below.
+
 ## Setup: the reference data
 
-`setup.php` is a hub for the three lists member records draw on.
+`setup.php` is the hub for the lists that member records draw on — groups,
+contact types, member categories, interests, skills and label stationery. It
+needs *administer*; everything behind it changes what the member form offers
+everybody.
 
 Each Setup page lists its entries in the **sort order you give them**, since
 that is where the order is set. Everywhere a person *picks* from one of these
@@ -412,25 +552,34 @@ dialogue still produces a PDF for anyone who wants one.
 ## Layout
 
 ```
-esa.css           the whole stylesheet
-index.php         front door: member list, or login
-login.php         log in            logout.php    log out (POST only)
-members.php       list, search and filter
-member.php        view / add / edit one member, their contacts and groups
-emails.php        email addresses for the current selection, in batches
-labels.php        print address labels for the current selection
-setup.php         hub for the three reference-data pages below
-groups.php        add / rename / delete groups
-contact_types.php add / rename / delete contact types
-label_setup.php   the geometry of each kind of label sheet
-account.php       own password, and the browsers you are signed in on
-include/          bootstrap, Database, Auth, ErrorHandler, Page, utils,
-                  MemberQuery (what the list filters mean), Labels (sheet
-                  geometry), Contacts (checking values by kind),
-                  EmailList (de-duplicating and batching addresses)
-schema/           the SQL, with {PREFIX} placeholders
-bin/              command-line tools (see below)
-config-sample/    templates to copy outside the web root
+esa.css              the whole stylesheet
+index.php            front door: member list, or login
+login.php            log in              logout.php  log out (POST only)
+members.php          list, search and filter
+member.php           view / add / edit one member: contacts, groups, interests,
+                     skills, payments, and (for an administrator) their login
+emails.php           email addresses for the current selection, in batches
+labels.php           print address labels for the current selection
+summary.php          counts against every filter, each one a link
+audit.php            the change history: what the data was, and who changed it
+account.php          own password, appearance, and the browsers you are on
+setup.php            hub for the reference-data pages below
+groups.php           groups, and what their members may do
+contact_types.php    the kinds of contact detail, and their precedence
+member_categories.php  kinds of membership
+tags.php?kind=…      interests and skills — one page for both
+label_setup.php      the geometry of each kind of label sheet
+include/             bootstrap, Database, Auth, ErrorHandler, Page, utils,
+                     MemberQuery (what the list filters mean), Contacts
+                     (checking values by kind), MemberTags (interests and
+                     skills as data), Membership (what a payment covers),
+                     Baseline (what the form loaded, so a save writes only
+                     what changed), ChangeLog (the history), Labels (sheet
+                     geometry), EmailList (de-duplicating and batching)
+schema/              the SQL, with {PREFIX} placeholders
+bin/                 command-line tools: install_schema, make_admin, demo_data
+config-sample/       templates to copy outside the web root
+INSTALL.md           how to install it     LICENSE  BSD 3-Clause
 ```
 
 Every page starts with `require_once __DIR__ . '/include/bootstrap.php';`,
@@ -442,48 +591,31 @@ member or the database goes through it on the way out.
 
 ## Installing
 
-1. **Database.** Create a database and a user with full rights on it. On cPanel
-   that is *MySQL Databases*; both names get the account prefix.
+The whole of it is in **[INSTALL.md](INSTALL.md)** — requirements, the database,
+the configuration outside the web root, the two command-line scripts, what to
+do with no shell access, and what the error messages mean. In outline:
 
-2. **Files.** Upload everything to the document root of the subdomain —
-   for example `admin.examplesociety.org.au`. Only the top-level `.php` files
-   and `esa.css` need to be reachable; `.htaccess` blocks the rest.
+```bash
+# 1. files at the document root of a subdomain
+# 2. an empty database and a user with full rights on it
+cp config-sample/esa*.php /home/<account>/config/   # 3. above the web root; edit
+echo "<?php define('CONFIG_DIR', '/home/<account>/config');" > include/local-paths.php
+php bin/install_schema.php                          # 4. the tables
+php bin/make_admin.php Marjorie Haldane marjorie    # 5. the first administrator
+```
 
-3. **Config.** Copy `config-sample/esa.php` and
-   `config-sample/esa_passwords.php` to a directory **above** the document
-   root, such as `/home/<account>/config/`, and edit them. Then create
-   `include/local-paths.php`:
+Two things are worth repeating here because they surprise people:
 
-   ```php
-   <?php define('CONFIG_DIR', '/home/<account>/config');
-   ```
+- **Re-running `install_schema.php` is how a later version's schema gets
+  applied.** It is safe at any time; anything already in place is reported and
+  skipped.
+- **The first administrator can only be made from a command line**, by design.
+  No web page can create a login from nothing, so an installation with no
+  accounts in it is not a way in. Afterwards that administrator sets everybody
+  else up through the pages — see **Setting people up** above.
 
-   Set `'debug' => false` on a live site.
-
-4. **Tables.**
-
-   ```bash
-   php bin/install_schema.php
-   ```
-
-   Safe to re-run, and re-running it is how you apply a later schema file:
-   anything already in place is reported as such and skipped.
-
-5. **First administrator.** Nobody can log in until there is one, and the web
-   pages cannot create one — only this script can, and only from a shell. It
-   puts them in a group that grants both login and administration, so they can
-   then set everybody else up through the pages:
-
-   ```bash
-   php bin/make_admin.php Marjorie Haldane marjorie marjorie@example.com
-   php bin/make_admin.php --member=12 keith      # login for an existing member
-   ```
-
-   If the hosting plan has no shell access, run it once locally against the
-   live database, or add the rows by hand in phpMyAdmin.
-
-6. **Check.** Visit the subdomain over HTTPS, log in, and confirm that
-   `https://.../include/bootstrap.php` returns 404 rather than source code.
+Upgrading is: dump the database, replace the files except
+`include/local-paths.php`, run `install_schema.php` again.
 
 ### Demonstration data
 
@@ -491,9 +623,10 @@ member or the database goes through it on the way out.
 php bin/demo_data.php
 ```
 
-Seven invented members with contacts and groups, so the pages can be shown to
-a committee before any real data exists. It refuses to run if more than five
-members are already present.
+Seven invented members with contact details and groups, so the pages can be
+shown to a committee before any real data exists. It refuses to run if more
+than five members are already present, and `--force` overrides that. None of
+them has a login.
 
 ## Testing
 
@@ -523,3 +656,14 @@ logs the detail.
   site, a WordPress compromise reaches the same filesystem. The separate
   database user, the config above the document root and the unshared database
   all limit the damage, but they do not remove it.
+
+## Licence
+
+BSD 3-Clause — see [LICENSE](LICENSE). Use it, change it, run it for another
+society; keep the copyright notice and do not imply the author endorses what
+you did with it.
+
+Nothing in the code is specific to the Example Historical Society: the
+name, the email addresses, the membership year and the database all come from
+the configuration file, so another society's installation differs from this
+one by one file.

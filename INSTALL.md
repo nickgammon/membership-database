@@ -1,0 +1,339 @@
+# Installing
+
+This is for somebody setting up a fresh copy of the membership register — on
+shared hosting for a society, or on a machine at home to try it out. It assumes
+no knowledge of the code. `README.md` says what the thing does once it is
+running; `CLAUDE.md` is for whoever changes it.
+
+Nothing here takes long. There is no build step, no Composer, no npm and no
+test suite: PHP is interpreted, so the files you upload are the program.
+
+## What you need
+
+- **PHP 8.1 or later**, with `pdo_mysql` and `mbstring`. Nothing else: not
+  `intl`, not `exec()`, no image libraries. Developed on PHP 8.3.
+- **MySQL or MariaDB.** Either will do — MySQL 5.7 or 8, MariaDB 10.4 or
+  later. Development is on MariaDB 10.11 and the schema sticks to constructs
+  both flavours accept.
+- **A web server that runs PHP** and serves `index.php` for a directory.
+  Apache with `AllowOverride All` picks up the supplied `.htaccess`; on nginx
+  you must write the equivalent rules yourself (see
+  **If you are not using Apache** below).
+- **Command-line PHP, once.** Two short scripts create the tables and the
+  first administrator. If the hosting plan gives you no shell at all, see
+  **If you have no shell access**.
+- **HTTPS**, on anything but a test machine. Passwords and the login cookie
+  cross the wire on every request.
+
+## The whole thing, if you are in a hurry
+
+```bash
+# 1. the files, at the document root of a subdomain
+git clone <wherever-you-got-this> /path/to/docroot
+cd /path/to/docroot
+
+# 2. an empty database and a user with rights on it
+mysql -u root -p -e "CREATE DATABASE esa CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+
+# 3. the configuration, above the document root, then edit both files
+mkdir -p /path/above/docroot/config
+cp config-sample/esa.php config-sample/esa_passwords.php /path/above/docroot/config/
+$EDITOR /path/above/docroot/config/esa.php /path/above/docroot/config/esa_passwords.php
+echo "<?php define('CONFIG_DIR', '/path/above/docroot/config');" > include/local-paths.php
+
+php bin/install_schema.php                        # 4. the tables
+php bin/make_admin.php Marjorie Haldane marjorie  # 5. the first administrator
+```
+
+Then visit the site and log in. The rest of this file explains each step and
+what to do when one of them does not work.
+
+---
+
+## 1. The files
+
+Put the whole project at the **document root** of its own subdomain or
+directory — for example `admin.examplesociety.org.au`, or
+`https://example.org/members/`. Either works; the application does not care
+what path it lives at, and the login cookie's path is derived from it.
+
+Only the top-level `.php` files and `esa.css` are meant to be fetched over the
+web. The supplied `.htaccess` turns off directory listings, returns 404 for
+anything under `include/`, `bin/`, `schema/` and `config-sample/`, and refuses
+`.sql` and `.md` files — so this file and the README are not readable by
+strangers either.
+
+On cPanel the usual arrangement is **Domains → Create a subdomain**, which
+makes a directory such as `/home/<account>/admin.example.org`, and then
+either cPanel's Git Version Control pointing at that directory, or SFTP of the
+whole tree into it.
+
+## 2. The database
+
+Create an empty database and a user with full rights on it. The application
+creates its own tables; it never needs permission to create *databases*.
+
+**On cPanel:** *MySQL Databases* → create the database, create the user, then
+*Add User To Database* and tick **ALL PRIVILEGES**. cPanel prefixes both names
+with the account name, so what you asked to call `esa` arrives as
+`ephemer_esa`. Use the prefixed names in the config file.
+
+**On your own machine:**
+
+```sql
+CREATE DATABASE esa CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'esa_app'@'localhost' IDENTIFIED BY 'a-long-random-password';
+GRANT ALL ON esa.* TO 'esa_app'@'localhost';
+```
+
+Use a **separate database and a separate user** from anything else on the
+hosting account. If this runs alongside a WordPress site, as it does for the
+Beaumaris Philatelic Society, that separation is most of what stops a WordPress
+compromise reaching the membership register.
+
+The register may share one database with another society if the hosting plan
+rations them: give each a different `table_prefix` and run the installer once
+per prefix. No SQL anywhere in the application hard-codes a table name.
+
+## 3. The configuration, outside the web root
+
+Two files, and **both belong above the document root**, where the web server
+can read them but cannot serve them. If they sat beside the PHP files, a
+server misconfiguration that stopped interpreting PHP would hand out the
+database password as plain text.
+
+Copy the templates:
+
+```bash
+mkdir -p /home/<account>/config
+cp config-sample/esa.php           /home/<account>/config/esa.php
+cp config-sample/esa_passwords.php /home/<account>/config/esa_passwords.php
+```
+
+Edit `esa.php`. Every society-specific value is in it and the code contains no
+reference to any particular society, so this file is the whole of what makes
+the installation yours:
+
+| Setting | What to put |
+|---|---|
+| `society.name`, `short_name` | Appear in the page title and heading. |
+| `society.email`, `web_site` | The society's own, shown to members. |
+| `society.webmaster` | Where an error page tells people to write. |
+| `db.host`, `name`, `user` | From step 2. `localhost` is right on cPanel. |
+| `table_prefix` | `esa_` unless you are sharing a database. |
+| `timezone` | A PHP timezone name, e.g. `Australia/Melbourne`. Without the right one an evening edit is stamped with tomorrow's date. |
+| `debug` | **`false`** on anything reachable from the internet. `true` shows stack traces. |
+| `session_days` | How long a remembered browser stays logged in. |
+| `max_failed_logins`, `lockout_minutes` | How many wrong passwords before the account locks, and for how long. |
+| `email_batch_size` | Addresses per batch on the email list page; 90 is safe. |
+| `membership_year_end` | `MM-DD`. Only used to *suggest* a period when a payment is recorded. |
+| `trust_proxy` | `true` only if the site really is behind a reverse proxy. Otherwise a visitor could forge their own address in the audit log. |
+
+Put the real database password in `esa_passwords.php` and nothing else. It is
+merged over `esa.php`, so the nesting has to match: the password sits under
+`'db'`.
+
+Then tell the application where to look, unless the default
+`/var/www/config` happens to be right:
+
+```bash
+echo "<?php define('CONFIG_DIR', '/home/<account>/config');" > include/local-paths.php
+```
+
+`include/local-paths.php` is deliberately git-ignored: it is the one file that
+differs between the development machine and the live host, so it never travels
+in a deployment and never overwrites the other machine's copy.
+
+**Permissions.** The config files must be readable by the user the web server
+runs as and by nobody else. On cPanel, where PHP runs as your own account
+user, `chmod 600` is both sufficient and right. On a shared Apache where PHP
+runs as `www-data`:
+
+```bash
+chgrp www-data /home/<account>/config/esa*.php
+chmod 640      /home/<account>/config/esa*.php
+```
+
+If the site comes up as a bare "Configuration file not readable" message, this
+is what it is: the path in `local-paths.php` is wrong, or Apache cannot read
+the file.
+
+## 4. The tables
+
+```bash
+php bin/install_schema.php
+```
+
+It applies every file in `schema/` in name order, substituting your
+`table_prefix` for `{PREFIX}`, and prints a line per statement. Expect to see
+the tables created and the seed data inserted — the standard contact types,
+the five groups, the Avery label stationery, and a starter set of categories,
+interests and skills.
+
+**It is safe to run again, and running it again is how you apply a later
+version's schema.** Anything already in place is reported as such and skipped.
+Do not run the `.sql` files through the `mysql` client yourself: the
+`{PREFIX}` placeholders would be taken literally.
+
+## 5. The first administrator
+
+Nobody can log in until there is one, and **the web pages cannot create one**
+— that is deliberate, so that an installation with no accounts is not a way
+in. Only this script can, and only from a command line:
+
+```bash
+php bin/make_admin.php Marjorie Haldane marjorie marjorie@example.com
+```
+
+It creates the member if that username is new, asks twice for a password
+(without echoing it; at least ten characters), and puts them in the first group
+that grants both login and administration — the seeded **Administrator**
+group. The email address is optional and is recorded as an ordinary email
+contact detail.
+
+To give a login to somebody already on the register, pass their member number,
+which is in the URL of their record:
+
+```bash
+php bin/make_admin.php --member=12 keith
+```
+
+**Run with a username that already exists, it resets that password** and puts
+the member back in the Administrator group, rather than making a second
+account. The names you pass are then ignored, so
+
+```bash
+php bin/make_admin.php Marjorie Haldane marjorie
+```
+
+is the way back in when the only administrator has forgotten their password or
+locked themselves out. `--member=` does the same for a member you know the
+number of.
+
+## 6. Check it
+
+- Visit the site over HTTPS and log in.
+- Confirm that `https://your.site/include/bootstrap.php` returns **404**, not
+  source code, and that `https://your.site/README.md` does too.
+- Open *Setup*. If the menu has no Setup entry, the account you logged in with
+  is not in a group that grants administration.
+- Record a payment or amend a member, then open *Audit*: the change should be
+  listed with your name against it. That proves the whole stack — the
+  database write, the change log, and the clock.
+
+## Demonstration data
+
+```bash
+php bin/demo_data.php
+```
+
+Seven invented members with contact details and group memberships, so
+the pages can be shown to a committee before any real data exists. It refuses
+to run if more than five members are already present; `--force` overrides
+that. Do not run it on a live register — there is no undo, and the members it
+adds look plausible enough to be mistaken for real ones.
+
+---
+
+## If you are not using Apache
+
+The `.htaccess` file does four things, and an nginx or Caddy site needs the
+equivalent of all of them:
+
+1. `index.php` as the directory index.
+2. No directory listings.
+3. 404 (not 403, which confirms the path exists) for anything under
+   `include/`, `bin/`, `schema/` and `config-sample/`, and for any `.sql` or
+   `.md` file.
+4. `X-Content-Type-Options: nosniff` and `X-Frame-Options: SAMEORIGIN`.
+
+In nginx:
+
+```nginx
+index index.php;
+autoindex off;
+
+location ~ ^/(include|bin|schema|config-sample)/ { return 404; }
+location ~ \.(sql|md)$                           { return 404; }
+
+add_header X-Content-Type-Options nosniff always;
+add_header X-Frame-Options        SAMEORIGIN always;
+```
+
+Nothing in the application depends on Apache otherwise. There are no rewrite
+rules: every page is a real file.
+
+## If you have no shell access
+
+Steps 4 and 5 are the only ones that need a command line. In order of
+preference:
+
+1. **cPanel's Terminal**, if the plan includes it. It is a real shell in the
+   browser and both scripts run there unchanged.
+2. **Run them locally against the live database.** Install the files on your
+   own machine, put the live host's details in your local config — the host
+   must allow remote MySQL from your address, which cPanel's *Remote MySQL*
+   page controls — and run the two scripts from there. They only write to the
+   database, so it does not matter which machine they run on.
+3. **By hand in phpMyAdmin**, which is tedious but always possible:
+   - Run the contents of each `schema/*.sql` file in order, with every
+     `{PREFIX}` replaced by your table prefix. Watch for the files that are
+     `ALTER TABLE`s; they must be applied after the table they alter exists.
+   - Generate a password hash somewhere you do have PHP — any machine, it need
+     not be the server:
+     `php -r 'echo password_hash("the-password", PASSWORD_DEFAULT), "\n";'`
+   - Insert a member row, then set its `Username` and `Password_Hash`, then add
+     a row to `esa_member_group` joining that `Member_ID` to the
+     `Group_ID` of the Administrator group.
+
+   Nothing you do this way appears in the change history, which only records
+   writes made through the application. That is worth knowing before you do it
+   to a register that is already in use.
+
+## Upgrading an installation that already exists
+
+1. Take a database dump first: `mysqldump -u … esa > esa-before.sql`.
+2. Replace the files. Everything except `include/local-paths.php` can be
+   overwritten; that one file is yours and is git-ignored for exactly this
+   reason.
+3. `php bin/install_schema.php` again, to apply any new schema file.
+4. If the stylesheet changed, the `?v=` number on its `<link>` changed with it
+   in the same commit, so browsers pick it up without anybody clearing a
+   cache.
+
+No downtime step is needed — there are no migrations that rewrite data, and
+the schema files are written so that applying them twice is harmless.
+
+## Backups
+
+The host's own backups are a copy on the host's own infrastructure. Take an
+independent dump offsite as well:
+
+```bash
+mysqldump --single-transaction -u <user> -p <database> | gzip > esa-$(date +%F).sql.gz
+```
+
+A few hundred member records with no separate backup, on shared hosting, is
+the likeliest way this ends badly. The files are in git; the data is not.
+
+## When something is wrong
+
+| What you see | What it is |
+|---|---|
+| `Configuration file not readable: …` | `CONFIG_DIR` points somewhere wrong, or the file's permissions keep the web server out. The message names the exact path it tried. |
+| A blank page, or 500 with nothing on it | PHP failed before the error handler was registered — almost always a syntax error in a config file. Check the web server's error log, and `php -l` the file. |
+| `SQLSTATE[HY000] [1045] Access denied` | Database user, password or host. Note that the password lives in `esa_passwords.php`, not `esa.php`. |
+| `Base table or view not found` | Step 4 was not run, or `table_prefix` does not match the tables that exist. |
+| The login form rejects a password you are sure of | After `max_failed_logins` wrong attempts the account locks for `lockout_minutes`. An administrator pressing *Save login* on the member's record clears it at once; so does re-running `bin/make_admin.php` with that username. |
+| Logged in, but the menu has almost nothing on it | The account can log in but has none of the three powers. Put it in a group with *Look*, *Change* or *Administer* ticked. |
+| Labels print at the wrong size | The browser's print dialogue: margins must be **None** and scale **100%**. The label sheet says so in a banner that does not itself print. |
+| An amendment is stamped with tomorrow's date | `timezone` in the config. |
+
+`'debug' => true` in the config replaces the civil error page with the
+exception and a stack trace. It is the fastest way to diagnose anything on
+this list, and it must go back to `false` before the site is used in anger:
+a stack trace names file paths and sometimes values.
+
+Every PHP warning and notice is promoted to an exception, deliberately, so a
+page that renders at all is a page with nothing wrong in it. There is no
+quiet degradation to look for.
