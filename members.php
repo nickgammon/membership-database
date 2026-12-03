@@ -392,5 +392,9 @@ Page::top('Members', '', 'wide');
   <a class="button" href="<?= he('labels.php' . ($selection ? '?' . $selection : '')) ?>">
     Print labels for this selection</a>
 </p>
+
+<p class="hint">
+  This database was designed by Nick Gammon and coded by Claude.
+</p>
 <?php
 Page::bottom();
