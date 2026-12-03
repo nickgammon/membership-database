@@ -643,7 +643,7 @@ function collectContacts(array $contactTypes, array &$errors): array
             $byId,
             $errors,
             $hasWas ? [
-                'Contact'         => (string) ($wasValues[$cid] ?? ''),
+                'Contact'         => lf((string) ($wasValues[$cid] ?? '')),
                 'Contact_Type_ID' => (int) ($wasTypes[$cid] ?? 0),
                 'Preferred'       => (int) ($wasPref[$cid] ?? 0),
             ] : null
@@ -684,7 +684,7 @@ function contactRow(?int $cid, int $typeId, string $raw, int $isPreferred,
         'Contact_ID'      => $cid,
         'Was'             => $was,             // as the form loaded it
         'Contact_Type_ID' => $typeId,
-        'Contact'         => trim($raw),       // as typed, for redisplay
+        'Contact'         => lf(trim($raw)),   // as typed, for redisplay
         'Clean'           => null,             // what to store
         'Preferred'       => $isPreferred,
         'Delete'          => $delete,

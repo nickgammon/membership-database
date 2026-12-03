@@ -87,6 +87,9 @@ class Baseline
         $was = [];
         foreach (self::MEMBER_COLUMNS as $column) {
             $v = $_POST['was'][$column] ?? null;
+            if (is_string($v)) {
+                $v = lf($v);                 // or a multi-line field never matches
+            }
             $was[$column] = is_scalar($v) && (string) $v !== '' ? (string) $v : null;
         }
         return $was;

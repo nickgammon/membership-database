@@ -30,10 +30,31 @@ function hebr(?string $s): string
 /**
  * Read a trimmed string from POST.
  */
+/**
+ * Line endings as LF, however the browser sent them.
+ *
+ * A browser submits a textarea as CRLF whatever the value it was given held,
+ * because that is what the form-encoding rules say.  The database holds LF.
+ * So a multi-line value loaded from a row and posted straight back compares
+ * unequal to the row it came from, and the first editor to amend an address
+ * was told somebody else had changed it -- which nobody had.  Pressing Save
+ * again then stored the CRLF, so the row healed itself and the fault looked
+ * intermittent.
+ *
+ * Normalising on the way in, at every reader, is what keeps a stored value
+ * and a posted baseline comparable.  CR on its own is included for the sake
+ * of completeness; nothing emits it any more.
+ */
+function lf(string $value): string
+{
+    return str_replace(["\r\n", "\r"], "\n", $value);
+}
+
+
 function postStr(string $name, string $default = ''): string
 {
     $v = $_POST[$name] ?? $default;
-    return is_string($v) ? trim($v) : $default;
+    return is_string($v) ? trim(lf($v)) : $default;
 }
 
 

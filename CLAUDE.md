@@ -134,7 +134,7 @@ Never instantiated.
 | `Labels` | Label-sheet geometry and rendering |
 | `EmailList` | De-duplicating and batching email addresses |
 
-`include/utils.php` holds the loose helpers: `he()`, `hebr()`, `config()`, `redirect()`,
+`include/utils.php` holds the loose helpers: `he()`, `hebr()`, `lf()`, `config()`, `redirect()`,
 `csrfToken()`, `csrfField()`, `requireCsrf()`, `setFlash()`, `takeFlash()`, `clientIp()`,
 `nowSql()`, `showDate()`, and the request readers `postStr()`, `getStr()`, `reqInt()`,
 `postDate()`. `postStr()` and `getStr()` trim what they return, which is why a password is read
@@ -523,6 +523,22 @@ it is null, which is right for a caller with no form behind it.
 form rendered before this existed, or a request made by hand, must still save;
 reading an absent baseline as "they had nothing ticked" would delete every
 group on the record.
+
+**Line endings have to be normalised at every reader, or there are no two
+editors at all — just one being told they are two.** A browser submits a
+textarea as CRLF whatever the value it was given held; the database holds LF.
+So the baseline for a multi-line field came back differing from the row it had
+just been read from, and the first person to amend an address was told
+somebody else had changed it. `lf()` is applied in `postStr()`, in
+`Baseline::posted()`, in `Contacts::clean()` and to `was_contact`, which is
+every path by which a posted string reaches a comparison.
+
+It stayed hidden through a lot of testing because a `curl` or script POST
+sends whatever newline the test author typed, which is LF, and then everything
+matches. **Only a real browser reproduces it.** It also healed itself: pressing
+Save again stored the CRLF, after which that row compared equal and the fault
+looked intermittent. Two addresses in the demo data had acquired CRLF that
+way.
 
 Residual limits, both accepted: two editors changing *different* fields that
 only make sense together — a leaving date and a renewal — still merge into a

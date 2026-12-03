@@ -35,7 +35,7 @@ class Contacts
     public static function clean(string $kind, string $value, ?string &$error = null): ?string
     {
         $error = null;
-        $value = trim($value);
+        $value = lf(trim($value));
 
         if ($value === '') {
             return '';                       // the caller treats empty as "remove this"
