@@ -1644,5 +1644,33 @@ Page::top($isNew ? 'Add a member' : $title, '');
 <?php endif; ?>
 
 <?php endif; ?>
+
+<?php if ($mayEdit): ?>
+<script>
+  // Ctrl+Enter saves, which matters only in the textareas -- Notes and the
+  // addresses -- where a plain Enter has to go on inserting a line break.
+  // Every other field on this form already submits on Enter by itself.
+  //
+  // Bound to the one form on purpose, not to the document. This page carries
+  // five other forms, two of which delete things, and a shortcut that could
+  // reach "Delete this member" would be a trap. The action travels in a
+  // hidden field rather than on the button, so submitting the form is enough.
+  //
+  // requestSubmit() rather than submit(): it runs the browser's own field
+  // validation, where submit() would skip it and post an invalid date the
+  // long way round to the same complaint.
+  document.querySelector('form.record').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) {
+      return;
+    }
+    e.preventDefault();
+    if (this.requestSubmit) {
+      this.requestSubmit();
+    } else {
+      this.submit();
+    }
+  });
+</script>
+<?php endif; ?>
 <?php
 Page::bottom();

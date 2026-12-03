@@ -247,6 +247,13 @@ semicolon separators (Outlook wants semicolons); and names included as
 `"Dr Keith Mortlake" <k@example.com>` or bare addresses. Names carry the
 member's salutation when they have one.
 
+## Keyboard
+
+On a member's record, **Ctrl+Enter** (**Cmd+Enter** on a Mac) is the same as
+pressing **Save changes** — useful while typing in the notes or an address,
+where Enter has to go on starting a new line. In the ordinary one-line fields
+Enter already saves by itself.
+
 ## The change history
 
 *Audit* on the menu answers "when did this change, and who changed it".

@@ -6,8 +6,9 @@ Guidance for Claude Code (claude.ai/code) when working in this repository.
 
 A membership register for a small society — built for the **Example Historical Society**, but
 with nothing society-specific in the code. No framework, no Composer, no npm: plain PHP 8 with
-PDO/MySQL, one stylesheet, and no JavaScript beyond two `confirm()` prompts and a clipboard
-button.
+PDO/MySQL, one stylesheet, and almost no JavaScript — two `confirm()` prompts, a clipboard button,
+and the Ctrl+Enter binding described under **Keyboard** below. Nothing on any page needs script to
+work.
 
 **This project is standalone.** It shares no files, tables or database with the Heidelberg
 Historical Society application in `/var/www/html/hhs`, or with the home management system in
@@ -400,6 +401,26 @@ dark mode.
 
 The login page and the error page follow the device, having no member to ask. The error page in
 particular can run before the database is reachable.
+
+## Keyboard
+
+**Ctrl+Enter (or Cmd+Enter) presses Save changes** on the member form. It earns its keep in the
+textareas — Notes, and the addresses — where a plain Enter has to go on inserting a line break;
+every other field on that form already submits on Enter by itself.
+
+Three things about the binding are deliberate, and a second shortcut should copy all three:
+
+1. **It is bound to the one form, not to the document.** `member.php` carries six forms, two of
+   which delete things. A shortcut that walked up to the nearest form, or guessed at the first
+   submit button, could reach *Delete this member* — and it would do it without the `confirm()`
+   that guards the button.
+2. **It submits the form rather than clicking a button.** The action travels in a hidden
+   `action` field on every form here, so there is no button value to carry and nothing to look
+   up. It is `requestSubmit()`, not `submit()`: the first runs the browser's own field validation,
+   the second skips it and posts a bad date the long way round to the same complaint.
+3. **It is only emitted when the viewer may edit.** A viewer gets no Save button, so a shortcut
+   that submitted anyway would earn them an honest-but-baffling 403 from a key they did not know
+   they had pressed.
 
 ## The change history
 
