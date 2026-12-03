@@ -438,8 +438,14 @@ have gone wrong:
 
 1. **`REDACTED` never records a password hash.** The member row carries one,
    and a history table full of hashes, rendered on a page, would be a worse
-   leak than anything it could tell you. The column is kept as a marker so
-   "the password changed here" still shows.
+   leak than anything it could tell you. There is no plain text to worry
+   about: the database never holds one. The column is kept as a marker so that
+   "a password was set here" still shows — and **which marker matters.** The
+   page diffs the two snapshots, so when a replaced hash and an untouched one
+   both read `(not recorded)`, resetting somebody's password shows as no change
+   at all, while setting a first one (from null) shows up fine. That was a bug.
+   `encode()` therefore takes the columns that really moved, judged before
+   redaction, and marks the after side `(set, not recorded)`.
 2. **`BOOKKEEPING` drops an update that moved only login machinery.** Every
    login writes `Date_Last_Login`; every mistype writes `Failed_Logins`. Left
    in, they would be most of the table and would push real amendments off the

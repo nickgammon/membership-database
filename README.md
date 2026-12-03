@@ -260,8 +260,10 @@ Three things worth knowing:
   went with them. That is deliberate — the question "what was their address
   before we removed them" is one of the main reasons to keep a log — and it is
   why the log has no foreign keys pointing at the member table.
-- **Passwords are never recorded.** A password change shows as having happened,
-  with no value either side.
+- **Passwords are never recorded.** Not in plain text — the database never
+  holds one, only a one-way hash — and not as the hash either. Setting or
+  resetting a password shows as having happened, and says nothing about what
+  it was changed to or from.
 - **Logging in is not an amendment.** Logins and failed attempts are not in
   this list; they would swamp it. They are recorded separately.
 

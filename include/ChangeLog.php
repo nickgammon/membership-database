@@ -162,6 +162,14 @@ class ChangeLog
             }
         }
 
+        // Which columns really moved, judged on the real values before any of
+        // them are redacted away.  encode() needs to know, because a redacted
+        // column that changed and one that did not must not come out looking
+        // the same -- see encode().
+        $moved = $op === 'update'
+            ? array_keys(self::fieldsChanged($before ?? [], $after ?? []))
+            : [];
+
         try {
             Database::insert(CHANGE_TABLE, [
                 'user_id'      => Auth::memberId(),
@@ -170,8 +178,8 @@ class ChangeLog
                 'member_id'    => $spec['member'] !== null && isset($row[$spec['member']])
                                     ? (int) $row[$spec['member']] : null,
                 'op'           => $op,
-                'before_json'  => $before === null ? null : self::encode($before),
-                'after_json'   => $after  === null ? null : self::encode($after),
+                'before_json'  => $before === null ? null : self::encode($before, $moved),
+                'after_json'   => $after  === null ? null : self::encode($after, $moved, true),
             ]);
         } catch (Throwable $e) {
             // Deliberately swallowed: see the note at the top of this file.
@@ -180,21 +188,39 @@ class ChangeLog
     }
 
 
+    /** What stands in for a redacted value, and for one that just changed. */
+    public const NOT_RECORDED = '(not recorded)';
+    public const JUST_SET     = '(set, not recorded)';
+
+
     /**
      * A row as JSON, with the secrets taken out.
      *
-     * A redacted column is kept, as a marker, rather than dropped: "the
-     * password changed here" is exactly the sort of thing somebody reading
-     * the history needs to see, and dropping the key would make it look as
-     * though nothing happened.
+     * A redacted column is kept, as a marker, rather than dropped: "a password
+     * was set here" is exactly what somebody reading the history needs to
+     * see, and dropping the key would make it look as though nothing happened.
+     *
+     * Which marker matters, and getting it wrong hid the commonest case.  The
+     * page works out what changed by comparing these two snapshots, so if a
+     * replaced hash and an untouched one both read "(not recorded)" then
+     * resetting somebody's password shows as no change at all — while setting
+     * a first password, going from null, shows up fine.  So the side that
+     * changed says so: $moved names the columns that really moved, judged
+     * before redaction, and $after picks the marker that differs.
      */
-    private static function encode(array $row): string
+    private static function encode(array $row, array $moved = [], bool $after = false): string
     {
         foreach (self::REDACTED as $column) {
-            if (array_key_exists($column, $row)) {
-                $row[$column] = $row[$column] === null || $row[$column] === ''
-                    ? null : '(not recorded)';
+            if (!array_key_exists($column, $row)) {
+                continue;
             }
+            if ($row[$column] === null || $row[$column] === '') {
+                $row[$column] = null;           // renders as "empty"
+                continue;
+            }
+            $row[$column] = $after && in_array($column, $moved, true)
+                ? self::JUST_SET
+                : self::NOT_RECORDED;
         }
 
         $json = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
