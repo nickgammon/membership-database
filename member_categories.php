@@ -59,9 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $inUse, $inUse === 1 ? ' is' : 's are', $id
             );
         } else {
-            Database::execute(
-                'DELETE FROM `' . CATEGORY_TABLE . '` WHERE `Category_ID` = ?', [$id]
-            );
+            Database::delete(CATEGORY_TABLE, '`Category_ID` = ?', [$id]);
             Auth::audit('category_deleted', 'Deleted category ' . $id . ': ' . $row['Name']);
             setFlash('Deleted the ' . $row['Name'] . ' category.', 'warn');
             redirect('member_categories.php');

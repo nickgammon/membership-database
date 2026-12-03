@@ -67,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (Database::count(LABEL_TABLE) <= 1) {
             $errors[] = 'This is the only stationery defined. Add another before deleting this one.';
         } else {
-            Database::execute('DELETE FROM `' . LABEL_TABLE . '` WHERE `Label_ID` = ?', [$id]);
+            Database::delete(LABEL_TABLE, '`Label_ID` = ?', [$id]);
             Auth::audit('label_deleted', 'Deleted stationery ' . $id . ': ' . $row['Description']);
             setFlash('Deleted ' . $row['Description'] . '.', 'warn');
             redirect('label_setup.php');

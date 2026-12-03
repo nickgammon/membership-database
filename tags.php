@@ -68,9 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $kindName, $id
             );
         } else {
-            Database::execute(
-                'DELETE FROM `' . $kind['table'] . '` WHERE `' . $kind['key'] . '` = ?', [$id]
-            );
+            Database::delete($kind['table'], '`' . $kind['key'] . '` = ?', [$id]);
             Auth::audit($kindName . '_deleted', 'Deleted ' . $kind['one'] . ' ' . $id . ': ' . $row['Name']);
             setFlash('Deleted ' . $row['Name'] . '.', 'warn');
             redirect(tagUrl($kindName));

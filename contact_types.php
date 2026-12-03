@@ -112,9 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (Database::count(CONTACT_TYPE_TABLE) <= 1) {
             $errors[] = 'This is the only contact type. Add another before deleting this one.';
         } else {
-            Database::execute(
-                'DELETE FROM `' . CONTACT_TYPE_TABLE . '` WHERE `Contact_Type_ID` = ?', [$id]
-            );
+            Database::delete(CONTACT_TYPE_TABLE, '`Contact_Type_ID` = ?', [$id]);
             Auth::audit('contact_type_deleted', 'Deleted contact type ' . $id . ': ' . $row['Description']);
             setFlash('Deleted the ' . $row['Description'] . ' contact type.', 'warn');
             redirect('contact_types.php');

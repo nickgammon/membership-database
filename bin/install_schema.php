@@ -5,9 +5,11 @@
  *     php bin/install_schema.php
  *
  * Applies every schema/*.sql file in name order, substituting the configured
- * table prefix for {PREFIX}.  Every statement is CREATE TABLE IF NOT EXISTS or
- * INSERT IGNORE, so running this twice is harmless and is the normal way to
- * add new tables to an existing installation.
+ * table prefix for {PREFIX}.  Running it twice is harmless and is the normal
+ * way to add new tables to an existing installation: CREATE TABLE IF NOT
+ * EXISTS and INSERT IGNORE are idempotent in themselves, the "already there"
+ * errors from a repeated ALTER are swallowed below, and the few UPDATEs in
+ * schema files are written so that applying them again changes nothing.
  */
 
 if (PHP_SAPI !== 'cli') {

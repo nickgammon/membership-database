@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 '<a href="members.php?status=all&group=' . $id . '">see who</a>'
             );
         } else {
-            Database::execute('DELETE FROM `' . GROUP_TABLE . '` WHERE `Group_ID` = ?', [$id]);
+            Database::delete(GROUP_TABLE, '`Group_ID` = ?', [$id]);
             Auth::audit('group_deleted', 'Deleted group ' . $id . ': ' . $row['Name']);
             setFlash('Deleted the ' . $row['Name'] . ' group.', 'warn');
             redirect('groups.php');

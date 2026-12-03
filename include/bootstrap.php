@@ -16,6 +16,7 @@ ob_start();                 // lets ErrorHandler throw away partial output
 
 require_once __DIR__ . '/utils.php';
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/ChangeLog.php';
 require_once __DIR__ . '/ErrorHandler.php';
 require_once __DIR__ . '/Auth.php';
 require_once __DIR__ . '/Page.php';
@@ -117,6 +118,7 @@ define('MEMBER_INTEREST_TABLE', $_prefix . 'member_interest');
 define('SKILL_TABLE',           $_prefix . 'skill');
 define('MEMBER_SKILL_TABLE',    $_prefix . 'member_skill');
 define('PAYMENT_TABLE',         $_prefix . 'payment');
+define('CHANGE_TABLE',          $_prefix . 'db_audit');
 
 unset($_prefix);
 

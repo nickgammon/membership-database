@@ -155,13 +155,14 @@ Database::transaction(function () use ($memberId, $username, $password, $group) 
         'Modified_IP'       => 'cli',
     ], '`Member_ID` = ?', [$memberId]);
 
-    // INSERT IGNORE so re-running does not fail on the composite primary key.
-    Database::execute(
-        'INSERT IGNORE INTO `' . MEMBER_GROUP_TABLE . '`
-             (`Member_ID`, `Group_ID`, `Creation_Date`, `Created_IP`)
-         VALUES (?, ?, ?, ?)',
-        [$memberId, $group['Group_ID'], nowSql(), 'cli']
-    );
+    // Ignored if already there, so re-running does not fail on the composite
+    // primary key -- and does not log a change that did not happen either.
+    Database::insertIgnore(MEMBER_GROUP_TABLE, [
+        'Member_ID'     => $memberId,
+        'Group_ID'      => $group['Group_ID'],
+        'Creation_Date' => nowSql(),
+        'Created_IP'    => 'cli',
+    ]);
 });
 
 Auth::revokeAll($memberId);

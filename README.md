@@ -14,6 +14,8 @@ no JavaScript beyond two `confirm()` prompts.
 - Three levels of access — look, change, administer — set per group, so the
   person doing a newsletter mailout can read the whole register without being
   able to alter any of it.
+- A change history: every addition, amendment and deletion, with what the
+  value was before, who changed it and when.
 - The member register: add, edit, search and delete members.
 - Contact details of any number and kind per member, in a separate table.
 - Groups (Administrator, Secretary, Treasurer, Newsletter contributor,
@@ -45,6 +47,7 @@ how they want them to work.
 | `esa_contact` | One row per contact detail. A member may have three email addresses and two phones; each is its own row, tagged with its type. Follows the `person_contact` pattern in the home management system. |
 | `esa_group` | The groups. Four `Grants_` flags mark the ones that confer access and how much of it, so giving the Secretary a login — or a newsletter helper read-only access — is a data change, not a code change. |
 | `esa_member_group` | Which members are in which groups. |
+| `esa_db_audit` | The change history: one row per insert, amendment or deletion, with a JSON snapshot either side. No foreign keys, so a deleted member's history survives them. |
 | `esa_session` | One row per logged-in browser. The cookie holds `selector:verifier`; only the SHA-256 of the verifier is stored, so a copy of this table cannot be replayed as a login. |
 | `esa_member_category` | What kind of membership someone holds. A member is in one, or none. |
 | `esa_interest` / `esa_member_interest` | What members collect or care about; many-to-many. |
@@ -235,6 +238,37 @@ Options: the preferred address each or every address they have; comma or
 semicolon separators (Outlook wants semicolons); and names included as
 `"Dr Keith Mortlake" <k@example.com>` or bare addresses. Names carry the
 member's salutation when they have one.
+
+## The change history
+
+*Audit* on the menu answers "when did this change, and who changed it".
+
+Every addition, amendment and deletion is recorded: the member rows, their
+contact details, their payments, which groups and interests and skills they are
+in, and the Setup lists too. Each entry keeps a snapshot of the row before and
+after, so an amendment reads as `Paid_Until: empty → 2027-06-30` and you can
+see what an address used to be.
+
+Filter by date range, by who made the change, by what kind of thing it was, or
+by whether it was an addition, an amendment or a removal. Clicking a name
+narrows the list to that person's changes; clicking *only* beside a member
+narrows it to everything that happened to them.
+
+Three things worth knowing:
+
+- **A deleted member's history survives**, including the contact details that
+  went with them. That is deliberate — the question "what was their address
+  before we removed them" is one of the main reasons to keep a log — and it is
+  why the log has no foreign keys pointing at the member table.
+- **Passwords are never recorded.** A password change shows as having happened,
+  with no value either side.
+- **Logging in is not an amendment.** Logins and failed attempts are not in
+  this list; they would swamp it. They are recorded separately.
+
+A change made directly in the database, in phpMyAdmin or at a SQL prompt,
+leaves no entry here. That is a reason not to do it to a live register.
+
+The page is for administrators only.
 
 ## Summary
 

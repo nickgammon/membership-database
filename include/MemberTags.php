@@ -194,9 +194,8 @@ class MemberTags
         }
 
         foreach ($toRemove as $remove) {
-            Database::execute(
-                'DELETE FROM `' . $k['link'] . '` WHERE `Member_ID` = ? AND `' . $k['key'] . '` = ?',
-                [$memberId, $remove]
+            Database::delete(
+                $k['link'], '`Member_ID` = ? AND `' . $k['key'] . '` = ?', [$memberId, $remove]
             );
             $changed++;
         }

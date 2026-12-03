@@ -657,3 +657,42 @@ label input[type="radio"] { margin-right: 0.4rem; }
 .plain-list li + li { margin-top: 0.8rem; }
 .plain-list label { font-weight: 400; }
 .plain-list label .hint { margin-left: 1.4rem; }
+
+/* ---- the audit page ----------------------------------------------------- */
+
+/* A log is read down the "what changed" column, so that column gets the room
+   and the rest stays narrow.  Rows are tall and uneven by nature — one change
+   or eight — so vertical alignment is to the top throughout, or a one-line
+   entry floats in the middle of its neighbour's eight. */
+table.audit td { vertical-align: top; }
+table.audit td.date { white-space: nowrap; }
+.audit-time { display: block; color: var(--ink-soft); font-size: 0.8rem; }
+
+.audit-change { width: 55%; }
+.audit-fields { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; }
+.audit-fields li + li { margin-top: 0.25rem; }
+.audit-field {
+  display: inline-block;
+  min-width: 9rem;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+.audit-arrow { color: var(--ink-soft); }
+.audit-empty { color: var(--ink-soft); font-style: italic; }
+
+/* The three kinds want to be told apart at a glance down the page, but this
+   is a table of record and not a traffic light: a tinted left edge rather
+   than a coloured row, so the text keeps its contrast in both themes. */
+tr.audit-insert td:first-child { box-shadow: inset 3px 0 0 var(--ok-line); }
+tr.audit-delete td:first-child { box-shadow: inset 3px 0 0 var(--err-line); }
+tr.audit-update td:first-child { box-shadow: inset 3px 0 0 var(--line); }
+
+/* "only" — narrow this to one member — sits beside their name and should not
+   compete with it. */
+.audit-only { font-size: 0.75rem; color: var(--ink-soft); margin-left: 0.3rem; }
+
+/* The filter bar has six controls, more than the member list's, so it wraps
+   as a row of its own rather than stacking each on a line. */
+.filter-row { display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: flex-end; }
+.filter-row > p { margin: 0 0 0.6rem; }
+.filter-go { display: flex; align-items: center; gap: 0.75rem; }

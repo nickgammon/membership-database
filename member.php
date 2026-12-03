@@ -90,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $name = trim($member['Given_Name'] . ' ' . $member['Family_Name']);
             // Contacts, group memberships and sessions go with it: the foreign
             // keys are ON DELETE CASCADE.  The audit rows deliberately remain.
-            Database::execute('DELETE FROM `' . MEMBER_TABLE . '` WHERE `Member_ID` = ?', [$id]);
+            Database::delete(MEMBER_TABLE, '`Member_ID` = ?', [$id]);
             Auth::audit('member_deleted', "Deleted member {$id}: {$name}");
             setFlash("Deleted {$name}.", 'warn');
             redirect('members.php');
@@ -174,9 +174,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $paymentId = reqInt('payment_id');
         if ($paymentId !== null) {
             // Scoped to this member, so an id from elsewhere cannot be used.
-            $n = Database::execute(
-                'DELETE FROM `' . PAYMENT_TABLE . '` WHERE `Payment_ID` = ? AND `Member_ID` = ?',
-                [$paymentId, $id]
+            $n = Database::delete(
+                PAYMENT_TABLE, '`Payment_ID` = ? AND `Member_ID` = ?', [$paymentId, $id]
             );
             if ($n) {
                 Auth::audit('payment_deleted', 'Deleted payment ' . $paymentId . ' of member ' . $id);
@@ -569,9 +568,8 @@ function saveGroups(int $memberId, array $wantGroups, ?array $was = null): int
     }
 
     foreach ($toRemove as $remove) {
-        Database::execute(
-            'DELETE FROM `' . MEMBER_GROUP_TABLE . '` WHERE `Member_ID` = ? AND `Group_ID` = ?',
-            [$memberId, $remove]
+        Database::delete(
+            MEMBER_GROUP_TABLE, '`Member_ID` = ? AND `Group_ID` = ?', [$memberId, $remove]
         );
         $changed++;
         // A group that grants access may just have been taken away, so end
@@ -758,7 +756,7 @@ function applyContacts(int $memberId, array $rows): int
         }
 
         if ($row['Delete'] || $row['Clean'] === '') {
-            Database::execute('DELETE FROM `' . CONTACT_TABLE . '` WHERE `Contact_ID` = ?', [$cid]);
+            Database::delete(CONTACT_TABLE, '`Contact_ID` = ?', [$cid]);
             $changed++;
             continue;
         }

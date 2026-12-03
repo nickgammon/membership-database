@@ -45,7 +45,7 @@ grep -icE "php (warning|notice|fatal)" /var/log/apache2/error.log
 ```
 
 **Editing `esa.css` means bumping the `?v=` on the `<link>` in `Page::top()`.** It is a plain
-query-string cache-buster, currently `v=16`. Forget it and the change is invisible to anybody
+query-string cache-buster, currently `v=17`. Forget it and the change is invisible to anybody
 whose browser already has the file, including the person who asked for it, which looks exactly
 like the edit not working.
 
@@ -121,7 +121,7 @@ Never instantiated.
 
 | Class | Purpose |
 |---|---|
-| `Database` | PDO wrapper: `fetchOne`, `fetchAll`, `fetchColumn`, `fetchList`, `fetchPairs`, `execute`, `insert`, `update`, `count`, `exists`, `transaction` |
+| `Database` | PDO wrapper: `fetchOne`, `fetchAll`, `fetchColumn`, `fetchList`, `fetchPairs`, `execute`, `insert`, `insertIgnore`, `update`, `delete`, `count`, `exists`, `transaction` |
 | `Auth` | Login, lockout, per-browser sessions, group eligibility, **who may do what**, audit log, password tidying and hashing |
 | `ErrorHandler` | Promotes warnings to exceptions; discards buffered output and renders an error page |
 | `Page` | The chrome: `Page::top()`, `Page::notice()`, `Page::bottom()` |
@@ -130,6 +130,7 @@ Never instantiated.
 | `MemberTags` | Interests and skills, described as data so both are handled by one lot of code |
 | `Membership` | The subscription year: where a payment moves `Paid_Until` to |
 | `Baseline` | What an edit form loaded, so a save writes only what changed |
+| `ChangeLog` | Which tables have a change history, and what goes in it |
 | `Labels` | Label-sheet geometry and rendering |
 | `EmailList` | De-duplicating and batching email addresses |
 
@@ -144,7 +145,7 @@ straight from `$_POST` and tidied by `Auth::tidyPassword()` instead.
 Defined once in `bootstrap.php` from the configured `table_prefix`: `MEMBER_TABLE`,
 `CONTACT_TABLE`, `CONTACT_TYPE_TABLE`, `GROUP_TABLE`, `MEMBER_GROUP_TABLE`, `SESSION_TABLE`,
 `AUDIT_TABLE`, `LABEL_TABLE`, `CATEGORY_TABLE`, `INTEREST_TABLE`, `MEMBER_INTEREST_TABLE`,
-`SKILL_TABLE`, `MEMBER_SKILL_TABLE`, `PAYMENT_TABLE`. **No SQL anywhere hard-codes a table name** — the prefix exists so
+`SKILL_TABLE`, `MEMBER_SKILL_TABLE`, `PAYMENT_TABLE`, `CHANGE_TABLE`. **No SQL anywhere hard-codes a table name** — the prefix exists so
 two societies can share one database on a hosting plan that rations them. Add a constant here when
 adding a table, and use `{PREFIX}` in the schema file.
 
@@ -156,8 +157,8 @@ Each page owns one job and follows the same shape: `require` bootstrap and what 
 `contact_types.php`, `label_setup.php`, `tags.php`, `member_categories.php`) handle the list,
 `exit`, and fall through to the edit form.
 
-The menu is Members, Add member, Email list, Labels, Summary, Setup, My account, Log out, set in
-`Page::top()`, and each link is shown only to somebody who may reach it. A new page that the login
+The menu is Members, Add member, Email list, Labels, Summary, Audit, Setup, My account, Log out,
+set in `Page::top()`, and each link is shown only to somebody who may reach it. A new page that the login
 form may redirect to must also be added to `NEXT_PAGES` in `login.php`, which is a whitelist:
 anything not on it falls back to `Auth::landingPage()`.
 
@@ -358,6 +359,9 @@ they had nothing to do with. `bin/make_admin.php` did exactly that.
 `Modification_Date` only if something really changed. Saving a form nobody
 altered used to bump the stamp and claim an amendment that never happened.
 
+The stamps say only who touched the row last. **The full field-by-field history
+is a separate thing** — see **The change history** below.
+
 ## Appearance
 
 Light and dark come from CSS custom properties, and each member's choice lives in
@@ -382,6 +386,63 @@ dark mode.
 
 The login page and the error page follow the device, having no member to ask. The error page in
 particular can run before the database is reachable.
+
+## The change history
+
+Two logs, answering different questions, and they must not be merged:
+
+| | |
+|---|---|
+| `esa_audit`, via `Auth::audit()` | what people **did** — logged in, failed to log in, exported an email list, deleted a member |
+| `esa_db_audit`, via `ChangeLog` | what the data **was** — one row per inserted, amended or deleted row, with a JSON snapshot either side |
+
+`audit.php` reads the second and is administrator-only. The columns are the
+Heidelberg `db_audit` table's, plus `member_id`, because the question is nearly
+always "what happened to this person" and that spans six tables whose own ids
+are no help.
+
+**It is written from PHP, not from triggers**, and the reasons are worth keeping
+because triggers look like the obvious answer and HHS does use them:
+
+- **MariaDB does not fire triggers on cascaded foreign keys**, and every child
+  of `esa_member` is `ON DELETE CASCADE`. Deleting a member would have logged
+  the member row and silently lost the address history — the case the log is
+  most wanted for. `Database::delete()` instead reads the children, declared in
+  `ChangeLog::cascades()`, and records them before the parent goes.
+- **A trigger cannot see who is logged in.** It needs a session variable set on
+  every connection, and the usual fallback of blaming a default user is the
+  false attribution CLAUDE.md already forbids for `Modified_By`.
+- **They cannot travel in a schema file**, because `install_schema.php` splits
+  on `;`, and they would need regenerating after every schema change or new
+  columns would quietly stop being recorded.
+
+The cost, stated on the page itself: a write made in phpMyAdmin leaves no entry.
+
+Everything hangs off `Database::insert()`, `insertIgnore()`, `update()` and
+`delete()` — the only places that name a table and a set of values together.
+**So a write worth remembering must go through one of those, not
+`execute('DELETE ...')`.** `update()` reads the rows first, because afterwards
+there is no way to know what they held.
+
+Four rules in `ChangeLog`, each there because of something that would otherwise
+have gone wrong:
+
+1. **`REDACTED` never records a password hash.** The member row carries one,
+   and a history table full of hashes, rendered on a page, would be a worse
+   leak than anything it could tell you. The column is kept as a marker so
+   "the password changed here" still shows.
+2. **`BOOKKEEPING` drops an update that moved only login machinery.** Every
+   login writes `Date_Last_Login`; every mistype writes `Failed_Logins`. Left
+   in, they would be most of the table and would push real amendments off the
+   first page. Only when they are the *only* thing that moved.
+3. **An update that moved nothing is not recorded at all**, the same reasoning.
+4. **It never throws.** A register that cannot save a member because the
+   history table is missing would be a self-inflicted outage, so the write is
+   wrapped and failure is silent by design.
+
+`ChangeLog::cascades()` has to be kept in step with the foreign keys in
+`schema/`. A cascade that is not listed is a silent hole in the history, and
+nothing will complain.
 
 ## The summary page
 

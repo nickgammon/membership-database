@@ -122,12 +122,12 @@ Database::transaction(function () use ($people, $types, $groups, &$added) {
             if (!isset($groups[$groupName])) {
                 continue;
             }
-            Database::execute(
-                'INSERT IGNORE INTO `' . MEMBER_GROUP_TABLE . '`
-                     (`Member_ID`, `Group_ID`, `Creation_Date`, `Created_IP`)
-                 VALUES (?, ?, ?, ?)',
-                [$memberId, $groups[$groupName], nowSql(), 'cli']
-            );
+            Database::insertIgnore(MEMBER_GROUP_TABLE, [
+                'Member_ID'     => $memberId,
+                'Group_ID'      => $groups[$groupName],
+                'Creation_Date' => nowSql(),
+                'Created_IP'    => 'cli',
+            ]);
         }
 
         printf("  %-40s %s\n",

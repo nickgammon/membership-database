@@ -44,7 +44,7 @@ class Page
         echo '<meta charset="utf-8">', "\n";
         echo '<meta name="viewport" content="width=device-width, initial-scale=1">', "\n";
         echo '<title>', he($title), ' — ', he($short !== '' ? $short : $society), '</title>', "\n";
-        echo '<link rel="stylesheet" href="esa.css?v=16">', "\n";
+        echo '<link rel="stylesheet" href="esa.css?v=17">', "\n";
         echo "</head>\n";
         echo '<body', $bodyClass !== '' ? ' class="' . he($bodyClass) . '"' : '', ">\n";
 
@@ -76,6 +76,7 @@ class Page
                 self::navLink('summary.php', 'Summary');
             }
             if (Auth::can('admin')) {
+                self::navLink('audit.php', 'Audit');
                 self::navLink('setup.php', 'Setup');
             }
             self::navLink('account.php', 'My account');

@@ -110,7 +110,37 @@ class Database
         $sql = 'INSERT INTO `' . $table . '` (`' . implode('`, `', $columns) . '`) VALUES ('
              . implode(', ', array_fill(0, count($columns), '?')) . ')';
         self::run($sql, array_values($data));
-        return (int) self::pdo()->lastInsertId();
+        $id = (int) self::pdo()->lastInsertId();
+
+        if (ChangeLog::watching($table)) {
+            // Read the row back rather than logging $data: the snapshot then
+            // includes the new id and whatever the column defaults supplied,
+            // so it reads the same as every other snapshot of that table.
+            ChangeLog::record($table, 'insert', null, self::rowOrData($table, $id, $data));
+        }
+        return $id;
+    }
+
+
+    /**
+     * The same, but quietly doing nothing if the row is already there.
+     *
+     * For the composite-keyed link tables, where re-running a script must not
+     * fail on a duplicate.  Returns whether a row was actually added, because
+     * "already there" is not a change and must not be logged as one.
+     */
+    public static function insertIgnore(string $table, array $data): bool
+    {
+        $columns = array_keys($data);
+        $sql = 'INSERT IGNORE INTO `' . $table . '` (`' . implode('`, `', $columns) . '`) VALUES ('
+             . implode(', ', array_fill(0, count($columns), '?')) . ')';
+        $added = self::run($sql, array_values($data))->rowCount() > 0;
+
+        if ($added && ChangeLog::watching($table)) {
+            ChangeLog::record($table, 'insert', null,
+                              self::rowOrData($table, (int) self::pdo()->lastInsertId(), $data));
+        }
+        return $added;
     }
 
 
@@ -125,7 +155,94 @@ class Database
             $sets[] = '`' . $column . '` = ?';
         }
         $sql = 'UPDATE `' . $table . '` SET ' . implode(', ', $sets) . ' WHERE ' . $where;
-        return self::execute($sql, array_merge(array_values($data), $params));
+
+        if (!ChangeLog::watching($table)) {
+            return self::execute($sql, array_merge(array_values($data), $params));
+        }
+
+        // Read the rows first, because afterwards there is no way to know what
+        // they held.  One statement may touch several, so each is logged on
+        // its own; the WHERE is re-used verbatim rather than guessed at.
+        $before = self::fetchAll('SELECT * FROM `' . $table . '` WHERE ' . $where, $params);
+        $n = self::execute($sql, array_merge(array_values($data), $params));
+
+        foreach ($before as $was) {
+            ChangeLog::record($table, 'update', $was, array_merge($was, $data));
+        }
+        return $n;
+    }
+
+
+    /**
+     * Delete rows, recording what they held — and what the database will
+     * silently take with them.
+     *
+     * Every child of a member is ON DELETE CASCADE, so deleting a member
+     * removes their contacts, groups, interests, skills and payments without
+     * any statement naming those tables.  ChangeLog::cascades() declares
+     * those relationships so the children can be read and logged while they
+     * still exist.  Use this rather than execute('DELETE ...') for anything
+     * worth remembering.
+     */
+    public static function delete(string $table, string $where, array $params = []): int
+    {
+        if (!ChangeLog::watching($table)) {
+            return self::execute('DELETE FROM `' . $table . '` WHERE ' . $where, $params);
+        }
+
+        $spec   = ChangeLog::watched()[$table];
+        $doomed = self::fetchAll('SELECT * FROM `' . $table . '` WHERE ' . $where, $params);
+
+        // Read the children while they still exist, but write nothing yet:
+        // recording a deletion before it has happened would leave a false
+        // entry behind if the statement then failed.
+        $children = [];
+        foreach ($doomed as $row) {
+            if (!isset($row[$spec['key']])) {
+                continue;
+            }
+            foreach (ChangeLog::cascades()[$table] ?? [] as $childTable => $childColumn) {
+                foreach (self::fetchAll(
+                    'SELECT * FROM `' . $childTable . '` WHERE `' . $childColumn . '` = ?',
+                    [$row[$spec['key']]]
+                ) as $child) {
+                    $children[] = [$childTable, $child];
+                }
+            }
+        }
+
+        $n = self::execute('DELETE FROM `' . $table . '` WHERE ' . $where, $params);
+
+        // Children first, so the history reads in the order things vanished.
+        foreach ($children as [$childTable, $child]) {
+            ChangeLog::record($childTable, 'delete', $child, null);
+        }
+        foreach ($doomed as $row) {
+            ChangeLog::record($table, 'delete', $row, null);
+        }
+        return $n;
+    }
+
+
+    /**
+     * A freshly inserted row read back, or the submitted values if it cannot
+     * be read — a link table with a composite key has no last-insert id.
+     */
+    private static function rowOrData(string $table, int $id, array $data): array
+    {
+        $spec = ChangeLog::watched()[$table] ?? null;
+
+        // A link table has no auto-increment id to look up, and its caller
+        // supplies the whole key, so the submitted values already *are* the
+        // row.  Looking one up by a key the caller provided would, on those
+        // tables, fetch somebody else's row entirely.
+        if ($spec === null || $id <= 0 || array_key_exists($spec['key'], $data)) {
+            return $data;
+        }
+
+        return self::fetchOne(
+            'SELECT * FROM `' . $table . '` WHERE `' . $spec['key'] . '` = ?', [$id]
+        ) ?? $data;
     }
 
 
