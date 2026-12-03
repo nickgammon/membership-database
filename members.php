@@ -25,7 +25,7 @@ $allGroups = Database::fetchAll(
     'SELECT * FROM `' . GROUP_TABLE . '` ORDER BY `Sort_Order`, `Name`'
 );
 $allCategories = Database::fetchAll(
-    'SELECT * FROM `' . CATEGORY_TABLE . '` ORDER BY `Sort_Order`, `Name`'
+    'SELECT * FROM `' . CATEGORY_TABLE . '` ORDER BY `Name`'
 );
 $allInterests  = MemberTags::all('interest');
 $allSkills     = MemberTags::all('skill');

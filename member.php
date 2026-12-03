@@ -58,7 +58,7 @@ $defaultContactType = (int) Database::fetchColumn(
       ORDER BY `Sort_Order`, `Description` LIMIT 1'
 );
 $allCategories = Database::fetchAll(
-    'SELECT * FROM `' . CATEGORY_TABLE . '` ORDER BY `Sort_Order`, `Name`'
+    'SELECT * FROM `' . CATEGORY_TABLE . '` ORDER BY `Name`'
 );
 $allInterests  = MemberTags::all('interest');
 $allSkills     = MemberTags::all('skill');
