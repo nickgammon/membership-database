@@ -6,7 +6,7 @@ require_once __DIR__ . '/include/bootstrap.php';
 require_once __DIR__ . '/include/MemberQuery.php';
 require_once __DIR__ . '/include/MemberTags.php';
 
-Auth::requireLogin();
+Auth::requireCan('view');
 
 $query    = getStr('q');
 $groupIds = MemberQuery::groupIds();
@@ -279,7 +279,9 @@ Page::top('Members', '', 'wide');
     <?= $query !== '' || $groupIds || $noEmailOnly || $extra
           ? 'No members match that selection.'
           : 'There are no members on the register yet.' ?>
-    <a href="member.php?new=1">Add the first one</a>.
+    <?php if (Auth::can('edit')): ?>
+      <a href="member.php?new=1">Add the first one</a>.
+    <?php endif; ?>
   </p>
 <?php else: ?>
 
@@ -380,7 +382,9 @@ Page::top('Members', '', 'wide');
 <?php endif; ?>
 
 <p class="actions">
-  <a class="button" href="member.php?new=1">Add a member</a>
+  <?php if (Auth::can('edit')): ?>
+    <a class="button" href="member.php?new=1">Add a member</a>
+  <?php endif; ?>
   <?php $selection = http_build_query(
       MemberQuery::selectionParams($query, $groupIds, $status, $groupMatch, $noEmailOnly, $extra)); ?>
   <a class="button" href="<?= he('emails.php' . ($selection ? '?' . $selection : '')) ?>">

@@ -14,7 +14,7 @@ require_once __DIR__ . '/include/bootstrap.php';
 require_once __DIR__ . '/include/MemberQuery.php';
 require_once __DIR__ . '/include/MemberTags.php';
 
-Auth::requireLogin();
+Auth::requireCan('view');
 
 /**
  * How many members match a selection, counted exactly as the member list

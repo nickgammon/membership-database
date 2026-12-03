@@ -44,7 +44,7 @@ class Page
         echo '<meta charset="utf-8">', "\n";
         echo '<meta name="viewport" content="width=device-width, initial-scale=1">', "\n";
         echo '<title>', he($title), ' — ', he($short !== '' ? $short : $society), '</title>', "\n";
-        echo '<link rel="stylesheet" href="esa.css?v=15">', "\n";
+        echo '<link rel="stylesheet" href="esa.css?v=16">', "\n";
         echo "</head>\n";
         echo '<body', $bodyClass !== '' ? ' class="' . he($bodyClass) . '"' : '', ">\n";
 
@@ -52,20 +52,32 @@ class Page
         echo '  <div class="site-inner">', "\n";
         echo '    <div class="brand">';
         if (Auth::isLoggedIn()) {
-            echo '<a href="members.php">', he($society), '</a>';
+            echo '<a href="', Auth::can('view') ? 'members.php' : 'account.php', '">',
+                 he($society), '</a>';
         } else {
             echo he($society);
         }
         echo '<span class="brand-sub">Membership database</span></div>', "\n";
 
         if (Auth::isLoggedIn()) {
+            // Only what this person can actually reach.  The gate itself is
+            // Auth::requireCan() on each page; leaving a link here that leads
+            // to a refusal would just be rude.
             echo '    <nav>', "\n";
-            self::navLink('members.php', 'Members');
-            self::navLink('member.php?new=1', 'Add member');
-            self::navLink('emails.php', 'Email list');
-            self::navLink('labels.php', 'Labels');
-            self::navLink('summary.php', 'Summary');
-            self::navLink('setup.php', 'Setup');
+            if (Auth::can('view')) {
+                self::navLink('members.php', 'Members');
+            }
+            if (Auth::can('edit')) {
+                self::navLink('member.php?new=1', 'Add member');
+            }
+            if (Auth::can('view')) {
+                self::navLink('emails.php', 'Email list');
+                self::navLink('labels.php', 'Labels');
+                self::navLink('summary.php', 'Summary');
+            }
+            if (Auth::can('admin')) {
+                self::navLink('setup.php', 'Setup');
+            }
             self::navLink('account.php', 'My account');
             echo '      <form method="post" action="logout.php" class="inline-form">',
                  csrfField(),

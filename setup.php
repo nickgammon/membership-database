@@ -9,10 +9,11 @@ require_once __DIR__ . '/include/bootstrap.php';
 require_once __DIR__ . '/include/Labels.php';
 require_once __DIR__ . '/include/MemberTags.php';
 
-Auth::requireLogin();
+Auth::requireCan('admin');
 
 $groupCount   = Database::count(GROUP_TABLE);
 $grantingCount = Database::count(GROUP_TABLE, '`Grants_Login` = 1');
+$adminCount   = Database::count(GROUP_TABLE, '`Grants_Administration` = 1');
 $typeCount    = Database::count(CONTACT_TYPE_TABLE);
 $labelCount   = Database::count(LABEL_TABLE);
 $loginCount   = Database::count(MEMBER_TABLE, '`Username` IS NOT NULL');
@@ -34,9 +35,11 @@ Page::top('Setup', '');
   <p class="hint">
     <?= $groupCount ?> group<?= $groupCount === 1 ? '' : 's' ?>,
     of which <?= $grantingCount ?>
-    grant<?= $grantingCount === 1 ? 's' : '' ?> access to this system.
-    Groups pick people out for a mailing; one or more of them also decides who
-    may log in. <?= $loginCount ?> member<?= $loginCount === 1 ? '' : 's' ?>
+    grant<?= $grantingCount === 1 ? 's' : '' ?> access to this system
+    and <?= $adminCount ?> grant<?= $adminCount === 1 ? 's' : '' ?>
+    administration. Groups pick people out for a mailing; they also decide who
+    may log in, and whether they may look, edit or administer.
+    <?= $loginCount ?> member<?= $loginCount === 1 ? '' : 's' ?>
     <?= $loginCount === 1 ? 'has' : 'have' ?> a login.
   </p>
 </section>

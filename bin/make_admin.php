@@ -55,11 +55,18 @@ if (!preg_match('/^[A-Za-z0-9._-]{3,60}$/', $username)) {
 
 
 // ---- The group that grants access --------------------------------------
+//
+// This script exists to create an administrator, so it wants a group that
+// grants administration and not merely a way in: dropping somebody into a
+// view-only group would leave them unable to set anybody else up, which is the
+// one thing they are here to do.
 $group = Database::fetchOne(
-    'SELECT * FROM `' . GROUP_TABLE . '` WHERE `Grants_Login` = 1 ORDER BY `Sort_Order` LIMIT 1'
+    'SELECT * FROM `' . GROUP_TABLE . '`
+      WHERE `Grants_Login` = 1 AND `Grants_Administration` = 1
+      ORDER BY `Sort_Order` LIMIT 1'
 );
 if (!$group) {
-    exit("No group has Grants_Login set. Run bin/install_schema.php first.\n");
+    exit("No group grants both login and administration. Run bin/install_schema.php first.\n");
 }
 
 

@@ -14,7 +14,7 @@ require_once __DIR__ . '/include/bootstrap.php';
 require_once __DIR__ . '/include/MemberQuery.php';
 require_once __DIR__ . '/include/EmailList.php';
 
-Auth::requireLogin();
+Auth::requireCan('view');
 
 // ---- The selection, carried from the member list -------------------------
 $query   = getStr('q');

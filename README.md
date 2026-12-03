@@ -10,11 +10,15 @@ no JavaScript beyond two `confirm()` prompts.
 
 ## What it does today
 
-- Administrators log in with a username and password.
+- Committee members log in with a username and password.
+- Three levels of access — look, change, administer — set per group, so the
+  person doing a newsletter mailout can read the whole register without being
+  able to alter any of it.
 - The member register: add, edit, search and delete members.
 - Contact details of any number and kind per member, in a separate table.
 - Groups (Administrator, Secretary, Treasurer, Newsletter contributor,
-  Volunteer), used both for mailing lists and for deciding who may log in.
+  Volunteer), used both for mailing lists and for deciding who may log in and
+  what they may do.
 - Staying logged in on several machines at once, each revocable separately.
 - Email lists, de-duplicated and split into batches your mail provider will accept.
 - Address labels onto any label stationery, printed by the browser.
@@ -39,7 +43,7 @@ how they want them to work.
 | `esa_member` | One row per person or institution. Names, joined/left dates, notes, and the login columns (all nullable — most members have no login). |
 | `esa_contact_type` | The kinds of contact detail: email, mobile, home phone, postal and street address, web URL, Facebook handle. `Kind` groups them so every email type feeds a mailing list and every address type feeds labels. |
 | `esa_contact` | One row per contact detail. A member may have three email addresses and two phones; each is its own row, tagged with its type. Follows the `person_contact` pattern in the home management system. |
-| `esa_group` | The groups. `Grants_Login` marks the ones that confer access, so giving the Secretary a login later is a data change, not a code change. |
+| `esa_group` | The groups. Four `Grants_` flags mark the ones that confer access and how much of it, so giving the Secretary a login — or a newsletter helper read-only access — is a data change, not a code change. |
 | `esa_member_group` | Which members are in which groups. |
 | `esa_session` | One row per logged-in browser. The cookie holds `selector:verifier`; only the SHA-256 of the verifier is stored, so a copy of this table cannot be replayed as a login. |
 | `esa_member_category` | What kind of membership someone holds. A member is in one, or none. |
@@ -61,8 +65,45 @@ login:
 
 So taking somebody out of the Administrator group signs them out of every
 browser immediately. The page refuses to let you remove your own
-administrator group, set your own leaving date, or delete your own record,
-because any of those would lock you out mid-click.
+administrator group, remove your own administration, set your own leaving
+date, or delete your own record, because any of those would lock you out
+mid-click.
+
+## Who may do what
+
+Logging in and being allowed to do things are separate. Three more tick boxes
+on each group say what its members may do, and somebody gets whatever the
+groups they are in add up to:
+
+| Tick box | What it allows |
+|---|---|
+| **Look at the register** | Search and list members, read whole records, print labels, build email lists, read the summary. Changes nothing. This is the level for somebody doing a newsletter mailout. |
+| **Change member records** | Add, amend and delete members, their contact details and their payments, put them into the mailing groups, correct the label measurements. |
+| **Administer the system** | The Setup pages, these tick boxes, and handing out access — anybody's username and password, and the groups that grant any of this. |
+
+The higher ones include the lower, so ticking *administer* on its own is
+enough; you do not have to tick all three.
+
+Three things follow, all deliberate:
+
+- **Only an administrator can set a password**, including on a member who
+  already has one. Setting a password is the ability to log in as that person,
+  so an editor who could do it to an administrator would be an administrator.
+- **Only an administrator can put somebody into a group that grants access.**
+  An editor sees those groups on the member's record, greyed out and labelled,
+  and cannot tick them. Nobody can promote themselves.
+- **Somebody who may only look gets the member record exactly as it is**, every
+  field, note, contact and payment, with nothing editable. They are not shown
+  a cut-down version, because the gaps in a record are often the point.
+
+Somebody with a login and none of the three tick boxes can reach only *My
+account*, where they can change their own password and appearance. That is not
+a mistake: it is the shape member self-service would take if the society ever
+asks for it.
+
+A new group starts with nothing ticked. The groups that existed before this
+feature arrived — in practice Administrator — were given all three, because
+that is what their members could already do.
 
 ## Setup: the reference data
 
@@ -371,11 +412,13 @@ member or the database goes through it on the way out.
    php bin/install_schema.php
    ```
 
-   Safe to re-run: every statement is `CREATE TABLE IF NOT EXISTS` or
-   `INSERT IGNORE`, so this is also how you apply a later schema file.
+   Safe to re-run, and re-running it is how you apply a later schema file:
+   anything already in place is reported as such and skipped.
 
 5. **First administrator.** Nobody can log in until there is one, and the web
-   pages cannot create one — only this script can, and only from a shell:
+   pages cannot create one — only this script can, and only from a shell. It
+   puts them in a group that grants both login and administration, so they can
+   then set everybody else up through the pages:
 
    ```bash
    php bin/make_admin.php Marjorie Haldane marjorie marjorie@example.com

@@ -45,7 +45,7 @@ grep -icE "php (warning|notice|fatal)" /var/log/apache2/error.log
 ```
 
 **Editing `esa.css` means bumping the `?v=` on the `<link>` in `Page::top()`.** It is a plain
-query-string cache-buster, currently `v=15`. Forget it and the change is invisible to anybody
+query-string cache-buster, currently `v=16`. Forget it and the change is invisible to anybody
 whose browser already has the file, including the person who asked for it, which looks exactly
 like the edit not working.
 
@@ -60,9 +60,17 @@ php bin/demo_data.php --force  # add them anyway
 ```
 
 `install_schema.php` applies every `schema/*.sql` in name order, substituting the configured table
-prefix for `{PREFIX}`. Every statement is `CREATE TABLE IF NOT EXISTS` or `INSERT IGNORE`, so
-re-running is how a **new schema file** gets applied. Add schema changes as a new numbered file;
-do not edit the existing ones, because they have already run everywhere.
+prefix for `{PREFIX}`. **Re-running it is how a new schema file gets applied**, so every file has to
+survive being applied twice. `CREATE TABLE IF NOT EXISTS` and `INSERT IGNORE` do that by
+themselves; for the `ALTER TABLE` files the installer swallows exactly the errors that mean "that
+is already there" (1060 duplicate column, 1061 duplicate key, 1091 nothing to drop, and MariaDB's
+untidy 1005/errno 121 for a re-added foreign key) and reports them in the transcript. An `UPDATE`
+in a schema file must therefore be written so that running it again is harmless — see
+`009_group_permissions.sql`, which arranges its back-fill as a column default rather than an
+`UPDATE ... WHERE` that would silently re-promote a group somebody had deliberately demoted.
+
+Add schema changes as a new numbered file; do not edit the existing ones, because they have
+already run everywhere.
 
 **The first administrator can only be created from the command line.** The web pages cannot create
 a login from nothing, by design. Do not add a web route that does.
@@ -114,7 +122,7 @@ Never instantiated.
 | Class | Purpose |
 |---|---|
 | `Database` | PDO wrapper: `fetchOne`, `fetchAll`, `fetchColumn`, `fetchList`, `fetchPairs`, `execute`, `insert`, `update`, `count`, `exists`, `transaction` |
-| `Auth` | Login, lockout, per-browser sessions, group eligibility, audit log, password tidying and hashing |
+| `Auth` | Login, lockout, per-browser sessions, group eligibility, **who may do what**, audit log, password tidying and hashing |
 | `ErrorHandler` | Promotes warnings to exceptions; discards buffered output and renders an error page |
 | `Page` | The chrome: `Page::top()`, `Page::notice()`, `Page::bottom()` |
 | `MemberQuery` | What the member-list filters mean, and the contact kinds |
@@ -143,14 +151,15 @@ adding a table, and use `{PREFIX}` in the schema file.
 ### Page structure
 
 Each page owns one job and follows the same shape: `require` bootstrap and what it needs,
-`Auth::requireLogin()`, read and validate the request, handle `POST` by action, then
+`Auth::requireCan()`, read and validate the request, handle `POST` by action, then
 `Page::top()` … content … `Page::bottom()`. Pages that both list and edit (`groups.php`,
 `contact_types.php`, `label_setup.php`, `tags.php`, `member_categories.php`) handle the list,
 `exit`, and fall through to the edit form.
 
 The menu is Members, Add member, Email list, Labels, Summary, Setup, My account, Log out, set in
-`Page::top()`. A new page that the login form may redirect to must also be added to `NEXT_PAGES`
-in `login.php`, which is a whitelist: anything not on it silently becomes the member list.
+`Page::top()`, and each link is shown only to somebody who may reach it. A new page that the login
+form may redirect to must also be added to `NEXT_PAGES` in `login.php`, which is a whitelist:
+anything not on it falls back to `Auth::landingPage()`.
 
 `Page::top()` takes an optional body class; `wide` widens the whole frame for table pages by
 overriding one custom property, so the header stays aligned with the content.
@@ -184,9 +193,62 @@ per browser is what lets an administrator work from several machines and revoke 
 `account.php`.
 
 **Self-lockout guards.** The pages refuse to let the logged-in user remove their own
-login-granting group, set their own leaving date, delete their own record, or take the login flag
-off the only group granting them access. Each would take effect on their very next click. Any new
-destructive action needs the same consideration.
+login-granting group, remove their own administration, set their own leaving date, delete their own
+record, or take the login or administration flag off the only group granting it to them. Each
+would take effect on their very next click. Any new destructive action needs the same
+consideration.
+
+### Who may do what
+
+Being let in is one question; what you may then do is another. Three further flags on the group
+row answer the second, OR'd across all the groups a member belongs to exactly as `Grants_Login`
+is:
+
+| Flag | What it allows |
+|---|---|
+| `Grants_Viewing` | Search and list members, read whole records, print labels, build email lists, read the summary. Changes nothing. |
+| `Grants_Editing` | Members, contacts, payments, the mailing groups, and `label_setup.php`. |
+| `Grants_Administration` | The Setup pages, the flags themselves, and handing out access: anybody's username and password, and the groups that grant any of this. |
+
+`Auth::can('view'|'edit'|'admin')` is the single definition and `Auth::requireCan()` the gate.
+Five rules hold this together, and all five exist because of a way it can go wrong:
+
+1. **The higher powers imply the lower, resolved in `Auth::powersOf()`, not on the groups page.**
+   Four flags make sixteen combinations and most are nonsense. Doing it here means a group ticked
+   for editing alone is a working editor rather than an account that can change records it cannot
+   see.
+2. **Setting a password is administration, never editing.** It is the ability to become somebody,
+   so an editor who could set the password of a member in the Administrator group would be an
+   administrator in two clicks. That is why `set_login` and `clear_login` in `member.php` are
+   gated apart from everything else on the page.
+3. **You cannot hand out a power you do not hold** — `Auth::mayAssignGroup()`. An editor may tick
+   Volunteer but not Administrator, and access itself is an administrator's gift whatever else the
+   editor holds. A flag added later is covered by this without a code change.
+4. **A disabled tick box posts nothing at all**, so a locked group must be re-imposed from what is
+   stored before the save, or an editor pressing Save would quietly take the member *out* of the
+   Administrator group. `holdLockedGroups()` does it to the submitted set and to the baseline
+   both, so no delta can move a locked group however stale the form is. This was the sharpest
+   edge in the whole change.
+5. **Never nought administrators.** Setup would be unreachable and the only way back would be
+   `bin/make_admin.php` — which on the society's hosting means no shell and a trip through
+   phpMyAdmin. Guarded by refusing to let the last administrator drop their own administration,
+   in `member.php` and in `groups.php`; `Auth::otherAdministratorsExist()` is there for the
+   wording and for any new case.
+
+**The gate goes on the POST handler, not on the button.** Hiding a menu item or a Save button is a
+courtesy; `member.php` checks `Auth::requireCan()` once at the top of its POST block, before it
+looks at `$action` at all. Powers are re-read every request and never cached in the session, like
+eligibility, so withdrawing one takes effect on the holder's next click.
+
+A viewer gets the real member form inside a `<fieldset class="read-only" disabled>` rather than a
+second read-only rendering of the same record — one page to keep correct instead of two. The CSS
+for it has to force colour, `opacity` and `-webkit-text-fill-color`, because a browser's default
+greyed-out control is unreadable and this one exists to be read. `csrfField()` and the baseline
+hidden fields are emitted *outside* that wrapper, since a disabled fieldset submits nothing: with
+them inside, a viewer's refused POST would fail CSRF before it reached the honest 403.
+
+An account with `Grants_Login` and nothing else is not an error — it is what member self-service
+would need — so it lands on `Auth::landingPage()` rather than a refusal.
 
 ### Passwords
 
@@ -206,6 +268,9 @@ valid UTF-8, where there is no character left to damage.
 Hashing is `password_hash()` with `PASSWORD_DEFAULT` and no cost tuning. `Auth::passwordProblem()`
 holds the only rules: at least ten characters, and not all one character repeated. Length is what
 helps; composition rules are not worth imposing on a committee.
+
+Setting *somebody else's* password needs `Grants_Administration`, not editing — see
+**Who may do what** above for why.
 
 ## The contact model
 

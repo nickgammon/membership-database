@@ -11,7 +11,7 @@
 require_once __DIR__ . '/include/bootstrap.php';
 require_once __DIR__ . '/include/MemberTags.php';
 
-Auth::requireLogin();
+Auth::requireCan('admin');
 
 $kindName = getStr('kind');
 $kind     = MemberTags::kind($kindName);

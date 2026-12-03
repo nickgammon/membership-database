@@ -1,15 +1,18 @@
 <?php
 /**
- * Groups: add, rename, delete.
+ * Groups: add, rename, delete, and say what their members may do.
  *
- * Groups do two jobs — they pick people out for a mailing, and the
- * Grants_Login flag decides who may use this system at all — so there are two
- * things this page must not let happen: deleting a group somebody is still in,
- * and taking away the access the person doing it is relying on.
+ * Groups do two jobs — they pick people out for a mailing, and the four
+ * Grants_ flags decide who may use this system and how much of it — so there
+ * are two things this page must not let happen: deleting a group somebody is
+ * still in, and taking away the access the person doing it is relying on.
+ *
+ * This page is for administrators only, which is what stops an editor giving
+ * themselves administration by ticking a box here instead.
  */
 require_once __DIR__ . '/include/bootstrap.php';
 
-Auth::requireLogin();
+Auth::requireCan('admin');
 
 $id    = reqInt('id');
 $isNew = getStr('new') !== '';
@@ -93,6 +96,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $grants      = postStr('Grants_Login') !== '' ? 1 : 0;
         $sortOrder   = reqInt('Sort_Order') ?? 0;
 
+        $powers = [];
+        foreach (Auth::POWERS as $column) {
+            $powers[$column] = postStr($column) !== '' ? 1 : 0;
+        }
+
         if ($name === '') {
             $errors[] = 'A group needs a name.';
         } elseif (mb_strlen($name) > 60) {
@@ -123,13 +131,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        // Likewise for administration.  Losing it would hide this very page
+        // from the person doing it on their next click; and because they must
+        // already be an administrator to be here at all, refusing this is also
+        // what guarantees the system never reaches nought administrators.
+        if (!$isNew && $id !== null && (int) $row['Grants_Administration'] === 1
+            && $powers['Grants_Administration'] === 0) {
+            $otherAdmin = (int) Database::fetchColumn(
+                'SELECT COUNT(*)
+                   FROM `' . MEMBER_GROUP_TABLE . '` mg
+                   JOIN `' . GROUP_TABLE . '` g ON g.`Group_ID` = mg.`Group_ID`
+                  WHERE mg.`Member_ID` = ? AND g.`Grants_Administration` = 1
+                    AND g.`Group_ID` <> ?',
+                [Auth::memberId(), $id]
+            );
+            if ($otherAdmin === 0) {
+                $errors[] = 'You cannot take administration off ' . he($row['Name'])
+                          . ', because it is the only group giving it to you — you would '
+                          . 'lose this page on your next click, and if you are the last '
+                          . 'administrator nobody could give it back.';
+            }
+        }
+
         if (!$errors) {
             $fields = [
                 'Name'         => $name,
                 'Description'  => $description !== '' ? $description : null,
                 'Grants_Login' => $grants,
                 'Sort_Order'   => $sortOrder,
-            ];
+            ] + $powers;
 
             if ($isNew || $id === null) {
                 $newId = Database::insert(GROUP_TABLE, $fields);
@@ -165,7 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'Description'  => $description,
             'Grants_Login' => $grants,
             'Sort_Order'   => $sortOrder,
-        ]);
+        ] + $powers);
     }
 }
 
@@ -187,8 +217,8 @@ if ($row === null && !$isNew) {
     <p class="breadcrumb"><a href="setup.php">&larr; Setup</a></p>
     <h1>Groups</h1>
     <p class="count">
-      Groups pick people out for a mailing. One of them also decides who may
-      use this system.
+      Groups pick people out for a mailing. They also decide who may use this
+      system, and how much of it.
     </p>
 
     <?php foreach ($errors as $e) { echo '<p class="notice notice-error">', $e, '</p>'; } ?>
@@ -202,9 +232,9 @@ if ($row === null && !$isNew) {
         <tr>
           <td>
             <a href="groups.php?id=<?= (int) $g['Group_ID'] ?>"><?= he($g['Name']) ?></a>
-            <?php if ((int) $g['Grants_Login'] === 1): ?>
-              <span class="badge">grants login</span>
-            <?php endif; ?>
+            <?php foreach (Auth::groupBadges($g) as $badge): ?>
+              <span class="badge"><?= he($badge) ?></span>
+            <?php endforeach; ?>
             <?php if ($g['Description']): ?>
               <span class="org"><?= he($g['Description']) ?></span>
             <?php endif; ?>
@@ -285,11 +315,61 @@ Page::top($isNew ? 'Add a group' : $title, '');
           Members of this group may log in
         </label>
         <span class="hint">
-          This is the only thing that grants access. Tick it for the committee
-          roles that maintain the database; leave it clear for mailing groups.
+          This is the only thing that grants access at all. Tick it for the
+          committee roles that use the database; leave it clear for mailing
+          groups.
         </span>
       </p>
     </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>What its members may do</legend>
+    <p class="hint">
+      Only read once they can log in, and taken together across all the groups
+      somebody belongs to. The higher ones include the lower, so ticking
+      <em>administer</em> on its own is enough.
+    </p>
+
+    <ul class="plain-list">
+      <li>
+        <label>
+          <input type="checkbox" name="Grants_Viewing" value="1"
+                 <?= (int) ($row['Grants_Viewing'] ?? 0) === 1 ? ' checked' : '' ?>>
+          Look at the register
+        </label>
+        <span class="hint">
+          Search and list members and read their full records, print labels,
+          build email lists, read the summary. Changes nothing. This is the
+          level for somebody doing a newsletter mailout.
+        </span>
+      </li>
+      <li>
+        <label>
+          <input type="checkbox" name="Grants_Editing" value="1"
+                 <?= (int) ($row['Grants_Editing'] ?? 0) === 1 ? ' checked' : '' ?>>
+          Change member records
+        </label>
+        <span class="hint">
+          Add, amend and delete members, their contact details and their
+          payments, put them into the mailing groups, and correct the label
+          stationery measurements.
+        </span>
+      </li>
+      <li>
+        <label>
+          <input type="checkbox" name="Grants_Administration" value="1"
+                 <?= (int) ($row['Grants_Administration'] ?? 0) === 1 ? ' checked' : '' ?>>
+          Administer the system
+        </label>
+        <span class="hint">
+          The Setup pages, these flags, and handing out access: setting
+          anybody's username and password, and putting members into the groups
+          that grant any of this. Editors deliberately cannot, so that nobody
+          can promote themselves.
+        </span>
+      </li>
+    </ul>
   </fieldset>
 
   <p class="actions">

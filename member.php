@@ -8,15 +8,36 @@
  * email address and tick a group in a single action.  The login credentials
  * are a separate form, so that a password can never be changed by accident
  * while fixing a phone number.
+ *
+ * Three levels of access meet on this page, so they are named once here and
+ * used throughout:
+ *
+ *   viewing   the whole record, read-only, including the payment history
+ *   editing   the details form, the contacts, the groups and the payments
+ *   admin     the login panel, and the groups that grant access
+ *
+ * The login panel is deliberately not an editing power.  Setting somebody's
+ * password is the ability to become them, so an editor who could set the
+ * password of a member in the Administrator group would be an administrator
+ * in two clicks.
  */
 require_once __DIR__ . '/include/bootstrap.php';
 require_once __DIR__ . '/include/MemberTags.php';
 require_once __DIR__ . '/include/Baseline.php';
 
-Auth::requireLogin();
+Auth::requireCan('view');
 
 $id    = reqInt('id');
 $isNew = $id === null;
+
+// Adding a member is an edit, so refuse before drawing an empty form that
+// could not be saved.
+if ($isNew) {
+    Auth::requireCan('edit');
+}
+
+$mayEdit  = Auth::can('edit');
+$mayAdmin = Auth::can('admin');
 
 $contactTypes = Database::fetchAll(
     'SELECT * FROM `' . CONTACT_TYPE_TABLE . '` ORDER BY `Sort_Order`, `Description`'
@@ -53,6 +74,11 @@ $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireCsrf();
     $action = postStr('action');
+
+    // Nothing on this page may be written by somebody who may only look, and
+    // the login panel needs more than editing.  Checked here, before any
+    // action runs, rather than trusting that every button was hidden.
+    Auth::requireCan(in_array($action, ['set_login', 'clear_login'], true) ? 'admin' : 'edit');
 
     // -----------------------------------------------------------------
     // Delete the member outright.
@@ -296,18 +322,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $validGroupIds = array_map('intval', array_column($allGroups, 'Group_ID'));
         $wantGroups = array_values(array_intersect($wantGroups, $validGroupIds));
 
+        // Groups this editor may not hand out keep exactly what the member
+        // already had, whatever came back in the form.  Their tick boxes are
+        // rendered disabled, and a disabled tick box posts nothing at all, so
+        // without this an ordinary editor pressing Save would quietly take the
+        // member out of the Administrator group.
+        $storedGroups = $isNew ? [] : array_map('intval', Database::fetchList(
+            'SELECT `Group_ID` FROM `' . MEMBER_GROUP_TABLE . '` WHERE `Member_ID` = ?',
+            [$id]
+        ));
+        $lockedGroups = [];
+        foreach ($allGroups as $g) {
+            if (!Auth::mayAssignGroup($g)) {
+                $lockedGroups[] = (int) $g['Group_ID'];
+            }
+        }
+        $wantGroups = holdLockedGroups($wantGroups, $lockedGroups, $storedGroups);
+
         // Guard against locking yourself out: editing your own record and
         // un-ticking every group that grants access, or marking yourself as
         // having left, would end the session on the next click.
         if (!$isNew && $id === Auth::memberId()) {
             $grantingIds = [];
+            $adminIds    = [];
             foreach ($allGroups as $g) {
                 if ((int) $g['Grants_Login'] === 1) {
                     $grantingIds[] = (int) $g['Group_ID'];
                 }
+                if ((int) $g['Grants_Administration'] === 1) {
+                    $adminIds[] = (int) $g['Group_ID'];
+                }
             }
             if (!array_intersect($wantGroups, $grantingIds)) {
-                $errors[] = 'You cannot remove your own administrator group — you would be locked out immediately. Ask another administrator to do it.';
+                $errors[] = 'You cannot remove the group that lets you log in — you would be locked out immediately. Ask another administrator to do it.';
+            }
+            // Dropping your own administration would take the Setup pages and
+            // the login panels away from you on the next click, and if you are
+            // the last administrator there would be nobody left who could give
+            // them back.
+            if ($mayAdmin && !array_intersect($wantGroups, $adminIds)) {
+                $errors[] = Auth::otherAdministratorsExist($id)
+                    ? 'You cannot remove your own administrator group. Ask another administrator to do it.'
+                    : 'You cannot remove your own administrator group: you are the only administrator left, and nobody else could put it back.';
             }
             if ($left !== null) {
                 $errors[] = 'You cannot set a leaving date on your own record while you are logged in as that member.';
@@ -324,6 +380,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // longer undo each other's work: see include/Baseline.php.
         $was       = Baseline::posted();
         $wasGroups = Baseline::postedIds('groups');
+        if ($wasGroups !== null) {
+            // Same treatment for the baseline, so a locked group cannot be
+            // moved by a delta either way, however stale the form is.
+            $wasGroups = holdLockedGroups($wasGroups, $lockedGroups, $storedGroups);
+        }
         $wasTags   = [
             'interest' => Baseline::postedIds('interests'),
             'skill'    => Baseline::postedIds('skills'),
@@ -452,8 +513,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 
 /**
- * Replace a member's group memberships with exactly the ones given.
+ * Replace this editor's opinion of the groups they may not hand out with what
+ * the member actually has.
+ *
+ * Applied to both the submitted set and the loaded baseline, so that whatever
+ * the form said — including saying nothing, which is what a disabled tick box
+ * posts — the delta for a locked group is empty and it cannot move.
  */
+function holdLockedGroups(array $ids, array $locked, array $stored): array
+{
+    if (!$locked) {
+        return $ids;
+    }
+    return array_values(array_unique(array_merge(
+        array_diff($ids, $locked),
+        array_intersect($stored, $locked)
+    )));
+}
+
+
 /**
  * Put a member in the groups that were ticked.
  *
@@ -1012,10 +1090,24 @@ Page::top($isNew ? 'Add a member' : $title, '');
   <?php Page::notice($e, 'error'); ?>
 <?php endforeach; ?>
 
+<?php if (!$mayEdit): ?>
+  <p class="hint read-only-note">
+    You can look at everything here but not change it. Your groups do not
+    include editing.
+  </p>
+<?php endif; ?>
+
 <form method="post" action="member.php<?= $isNew ? '' : '?id=' . $id ?>" class="record">
   <?= csrfField() ?>
   <input type="hidden" name="action" value="save">
 <?= Baseline::hidden($formBaseline, $formSets) ?>
+<?php
+  // One disabled wrapper rather than an attribute on every control, and a
+  // separate read-only rendering of the whole record would be a second thing
+  // to keep in step with this one.  Disabling is the appearance; the POST
+  // handler is the actual gate.
+  if (!$mayEdit) { echo '<fieldset class="read-only" disabled>', "\n"; }
+?>
 
   <fieldset>
     <legend>Details</legend>
@@ -1273,26 +1365,41 @@ Page::top($isNew ? 'Add a member' : $title, '');
     <legend>Groups</legend>
     <ul class="groups-list">
       <?php foreach ($allGroups as $g): ?>
+        <?php $mayAssign = Auth::mayAssignGroup($g); ?>
         <li>
-          <label>
+          <label<?= $mayAssign ? '' : ' class="locked"' ?>>
             <input type="checkbox" name="groups[]" value="<?= (int) $g['Group_ID'] ?>"
-              <?= in_array((int) $g['Group_ID'], $memberGroupIds, true) ? ' checked' : '' ?>>
+              <?= in_array((int) $g['Group_ID'], $memberGroupIds, true) ? ' checked' : '' ?>
+              <?= $mayAssign ? '' : ' disabled' ?>>
             <?= he($g['Name']) ?>
             <?php if ($g['Description']): ?>
               <span class="hint"><?= he($g['Description']) ?></span>
             <?php endif; ?>
-            <?php if ((int) $g['Grants_Login'] === 1): ?>
-              <span class="badge">grants login</span>
-            <?php endif; ?>
+            <?php foreach (Auth::groupBadges($g) as $badge): ?>
+              <span class="badge"><?= he($badge) ?></span>
+            <?php endforeach; ?>
           </label>
         </li>
       <?php endforeach; ?>
     </ul>
+    <?php if ($mayEdit && !$mayAdmin): ?>
+      <p class="hint">
+        The groups that grant access to this system can only be changed by an
+        administrator, so that an editor cannot promote anybody &mdash;
+        themselves included.
+      </p>
+    <?php endif; ?>
   </fieldset>
 
+<?php if (!$mayEdit) { echo '</fieldset>', "\n"; } ?>
+
   <p class="actions">
-    <button type="submit" class="primary"><?= $isNew ? 'Add member' : 'Save changes' ?></button>
-    <a class="clear" href="members.php">Cancel</a>
+    <?php if ($mayEdit): ?>
+      <button type="submit" class="primary"><?= $isNew ? 'Add member' : 'Save changes' ?></button>
+      <a class="clear" href="members.php">Cancel</a>
+    <?php else: ?>
+      <a class="button" href="members.php">Back to the member list</a>
+    <?php endif; ?>
   </p>
 </form>
 
@@ -1340,6 +1447,7 @@ Page::top($isNew ? 'Add a member' : $title, '');
           <td class="date"><?= he(showDate($p['Period_To'])) ?></td>
           <td class="date"><?= he($p['By_Name'] ?: '') ?></td>
           <td class="date">
+            <?php if ($mayEdit): ?>
             <form method="post" action="member.php?id=<?= $id ?>" class="inline-form"
                   onsubmit="return confirm('Remove this payment from the record?');">
               <?= csrfField() ?>
@@ -1347,6 +1455,7 @@ Page::top($isNew ? 'Add a member' : $title, '');
               <input type="hidden" name="payment_id" value="<?= (int) $p['Payment_ID'] ?>">
               <button type="submit" class="danger-link">remove</button>
             </form>
+            <?php endif; ?>
           </td>
         </tr>
       <?php endforeach; ?>
@@ -1361,6 +1470,7 @@ Page::top($isNew ? 'Add a member' : $title, '');
     </table>
   <?php endif; ?>
 
+  <?php if ($mayEdit): ?>
   <form method="post" action="member.php?id=<?= $id ?>" class="stack payment-form">
     <?= csrfField() ?>
     <input type="hidden" name="action" value="add_payment">
@@ -1428,9 +1538,11 @@ Page::top($isNew ? 'Add a member' : $title, '');
 
     <p><button type="submit">Record payment</button></p>
   </form>
+  <?php endif; ?>
 </section>
 
 <?php endif; ?>
+<?php if ($mayAdmin): ?>
 <section class="panel">
   <h2>Login</h2>
 
@@ -1502,8 +1614,9 @@ Page::top($isNew ? 'Add a member' : $title, '');
     </form>
   <?php endif; ?>
 </section>
+<?php endif; ?>
 
-<?php if ($id !== Auth::memberId()): ?>
+<?php if ($mayEdit && $id !== Auth::memberId()): ?>
 <section class="panel danger">
   <h2>Delete</h2>
   <p class="hint">

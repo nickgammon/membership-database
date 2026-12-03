@@ -12,6 +12,13 @@
  * taking somebody out of the Administrator group logs them out everywhere the
  * next time they click something.
  *
+ * Being let in is separate from being allowed to do anything.  Three further
+ * flags on the group row say what its members may do — Grants_Viewing,
+ * Grants_Editing and Grants_Administration — and Auth::can() is the single
+ * definition of how they are read.  Like eligibility they are re-read on every
+ * request and never cached in the session, so withdrawing a power takes effect
+ * on the holder's next click rather than at their next login.
+ *
  * Staying logged in uses the split-token pattern.  The cookie holds
  * "selector:verifier".  The selector is an indexed lookup key; the database
  * stores only the SHA-256 of the verifier.  A leaked copy of the session table
@@ -29,6 +36,9 @@ class Auth
 
     /** Cached group names for the logged-in member. */
     private static ?array $groups = null;
+
+    /** Cached powers for the logged-in member, for this request only. */
+    private static ?array $powers = null;
 
 
     // -----------------------------------------------------------------
@@ -209,9 +219,8 @@ class Auth
 
 
     /**
-     * Gate a page.  Anyone who can log in at all is an administrator of this
-     * database, so there is only one level of access for now; when the society
-     * wants finer distinctions they go here.
+     * Gate a page on being logged in at all.  Most pages want requireCan()
+     * as well, or instead.
      */
     public static function requireLogin(): void
     {
@@ -219,6 +228,230 @@ class Auth
             $wanted = $_SERVER['REQUEST_URI'] ?? '';
             redirect('login.php' . ($wanted !== '' ? '?next=' . urlencode($wanted) : ''));
         }
+    }
+
+
+    // -----------------------------------------------------------------
+    // What this person may do
+    // -----------------------------------------------------------------
+
+    /**
+     * The powers a group may grant, and the column holding each.  The keys are
+     * the names used everywhere else, as in Auth::can('edit').
+     */
+    public const POWERS = [
+        'view'  => 'Grants_Viewing',
+        'edit'  => 'Grants_Editing',
+        'admin' => 'Grants_Administration',
+    ];
+
+    /** How to name a power in a sentence. */
+    public const POWER_NAMES = [
+        'view'  => 'look at the member register',
+        'edit'  => 'change member records',
+        'admin' => 'administer this system',
+    ];
+
+
+    /**
+     * May the logged-in member do this?  'view', 'edit' or 'admin'.
+     *
+     * The higher powers imply the lower ones, and that is resolved here rather
+     * than on the groups page.  Four flags make sixteen combinations and most
+     * of them are nonsense — editing without viewing, administering without
+     * either — so a group ticked for editing alone is a working editor instead
+     * of a broken account, and nobody has to tick three boxes to mean one
+     * thing.
+     */
+    public static function can(string $power): bool
+    {
+        if (!self::isLoggedIn()) {
+            return false;
+        }
+        if (self::$powers === null) {
+            self::$powers = self::powersOf((int) self::$member['Member_ID']);
+        }
+        return self::$powers[$power] ?? false;
+    }
+
+
+    /**
+     * The powers any member holds, OR'd across their groups, with the higher
+     * ones implying the lower.  A member in no group holds nothing.
+     */
+    public static function powersOf(int $memberId): array
+    {
+        $columns = [];
+        foreach (self::POWERS as $column) {
+            $columns[] = 'MAX(g.`' . $column . '`) AS `' . $column . '`';
+        }
+
+        $row = Database::fetchOne(
+            'SELECT ' . implode(', ', $columns) . '
+               FROM `' . MEMBER_GROUP_TABLE . '` mg
+               JOIN `' . GROUP_TABLE . '` g ON g.`Group_ID` = mg.`Group_ID`
+              WHERE mg.`Member_ID` = ?',
+            [$memberId]
+        ) ?: [];
+
+        $admin = (int) ($row['Grants_Administration'] ?? 0) === 1;
+        $edit  = $admin || (int) ($row['Grants_Editing'] ?? 0) === 1;
+        $view  = $edit  || (int) ($row['Grants_Viewing'] ?? 0) === 1;
+
+        return ['view' => $view, 'edit' => $edit, 'admin' => $admin];
+    }
+
+
+    /**
+     * Gate a page or an action.  Refuses with a page rather than a redirect,
+     * because somebody who is logged in and simply not allowed has not got a
+     * login problem and sending them to the login form says the wrong thing.
+     *
+     * Every write action calls this before writing.  Hiding a button is a
+     * courtesy to the person, not access control.
+     */
+    public static function requireCan(string $power): void
+    {
+        self::requireLogin();
+
+        if (self::can($power)) {
+            return;
+        }
+
+        http_response_code(403);
+        Page::top('Not allowed');
+        Page::notice('Your groups do not let you '
+            . (self::POWER_NAMES[$power] ?? 'do that') . '.', 'error');
+        echo '<p class="hint">If you need to, ask an administrator to adjust '
+           , 'your groups.</p>', "\n";
+        echo '<p><a href="', self::can('view') ? 'members.php' : 'account.php'
+           , '">Back to somewhere you can go</a></p>', "\n";
+        Page::bottom();
+        exit;
+    }
+
+
+    /**
+     * Where to send somebody who has just logged in, or clicked the society
+     * name in the header.
+     *
+     * The member list is the application for anybody who can see it.  An
+     * account that may log in and nothing else — which is what member
+     * self-service would need — gets its own page instead of a refusal.
+     */
+    public static function landingPage(): string
+    {
+        return self::can('view') ? 'members.php' : 'account.php';
+    }
+
+
+    /**
+     * The powers a group row grants, as power names, Grants_Login included.
+     */
+    public static function groupGrants(array $group): array
+    {
+        $grants = (int) ($group['Grants_Login'] ?? 0) === 1 ? ['login'] : [];
+        foreach (self::POWERS as $power => $column) {
+            if ((int) ($group[$column] ?? 0) === 1) {
+                $grants[] = $power;
+            }
+        }
+        return $grants;
+    }
+
+
+    /**
+     * The same thing shortened for display: what to put on a group as badges.
+     *
+     * groupGrants() is exact because the assignment rule needs every flag, but
+     * four badges reading "login, view, edit, admin" on one group say the same
+     * thing four times — the powers include one another.  So: whether it lets
+     * people in, and the most it lets them do.
+     */
+    public static function groupBadges(array $group): array
+    {
+        $badges = (int) ($group['Grants_Login'] ?? 0) === 1 ? ['grants login'] : [];
+
+        foreach (['admin' => 'administers', 'edit' => 'edits', 'view' => 'looks'] as $power => $label) {
+            if ((int) ($group[self::POWERS[$power]] ?? 0) === 1) {
+                $badges[] = $label;
+                break;
+            }
+        }
+        return $badges;
+    }
+
+
+    /**
+     * May the logged-in member put somebody into this group, or take them out?
+     *
+     * You cannot hand out a power you do not hold yourself, which is what stops
+     * an editor adding themselves — or a friend — to the Administrator group.
+     * Access itself is an administrator's gift whatever else the editor holds:
+     * handing somebody the keys is not an editing job.
+     *
+     * Stated the other way round, an ordinary mailing group is assignable by
+     * anybody who can edit, and a group that grants anything at all is not.
+     */
+    public static function mayAssignGroup(array $group): bool
+    {
+        if (!self::can('edit')) {
+            return false;
+        }
+
+        foreach (self::groupGrants($group) as $power) {
+            if ($power === 'login' ? !self::can('admin') : !self::can($power)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+
+    /**
+     * Is there an administrator other than this one, or ignoring this group?
+     *
+     * The system must never reach nought administrators: the Setup pages would
+     * be unreachable and the only way back in would be bin/make_admin.php,
+     * which on the society's shared hosting means no shell and a trip through
+     * phpMyAdmin.  Every action that could take the last one away asks this
+     * first.
+     *
+     * Counted as eligibility is counted — a locked-out or departed member with
+     * the Administrator group is not an administrator who can rescue anybody.
+     */
+    public static function otherAdministratorsExist(?int $exceptMemberId = null,
+                                                    ?int $ignoringGroupId = null): bool
+    {
+        $params = [];
+        $sql = 'SELECT COUNT(DISTINCT m.`Member_ID`)
+                  FROM `' . MEMBER_TABLE . '` m
+                  JOIN `' . MEMBER_GROUP_TABLE . '` mg ON mg.`Member_ID` = m.`Member_ID`
+                  JOIN `' . GROUP_TABLE . '` g ON g.`Group_ID` = mg.`Group_ID`
+                 WHERE m.`Username` IS NOT NULL
+                   AND m.`Password_Hash` IS NOT NULL
+                   AND m.`Blocked` = 0
+                   AND m.`Date_Left` IS NULL
+                   AND g.`Grants_Administration` = 1';
+
+        if ($ignoringGroupId !== null) {
+            $sql .= ' AND g.`Group_ID` <> ?';
+            $params[] = $ignoringGroupId;
+        }
+        if ($exceptMemberId !== null) {
+            $sql .= ' AND m.`Member_ID` <> ?';
+            $params[] = $exceptMemberId;
+        }
+
+        // An administrator still needs a way in, so a group that grants
+        // administration but not login does not count on its own.
+        $sql .= ' AND EXISTS (SELECT 1
+                                FROM `' . MEMBER_GROUP_TABLE . '` lg
+                                JOIN `' . GROUP_TABLE . '` l ON l.`Group_ID` = lg.`Group_ID`
+                               WHERE lg.`Member_ID` = m.`Member_ID`
+                                 AND l.`Grants_Login` = 1)';
+
+        return (int) Database::fetchColumn($sql, $params) > 0;
     }
 
 

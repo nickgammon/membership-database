@@ -613,3 +613,47 @@ label input[type="radio"] { margin-right: 0.4rem; }
 .summary-counts .summary-here th a { font-weight: 600; }
 /* A zero is worth showing but not worth reading first. */
 .summary-counts .summary-zero { color: var(--ink-soft); }
+
+/* ---- what this person may do -------------------------------------------- */
+
+/* A viewer gets the real member form inside a disabled fieldset rather than a
+   second, read-only rendering of the same record: one page to keep correct
+   instead of two.  The wrapper must therefore carry none of a fieldset's own
+   appearance, and the controls inside it have to stay READABLE — a browser's
+   default disabled grey on grey is fine for a button nobody wants and useless
+   for a record somebody is trying to read.  So: normal ink, a flatter
+   background, and the cursor as the only hint that typing will not work. */
+.read-only {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;        /* fieldsets refuse to shrink below their content */
+}
+.read-only :disabled,
+.read-only input:disabled,
+.read-only select:disabled,
+.read-only textarea:disabled {
+  color: var(--ink);
+  background: var(--bg);
+  opacity: 1;          /* Safari and iOS fade disabled controls by default */
+  cursor: default;
+  -webkit-text-fill-color: var(--ink);   /* ... and iOS ignores `color` */
+}
+.read-only-note {
+  border-left: 3px solid var(--line);
+  padding-left: 0.7rem;
+  margin-bottom: 1rem;
+}
+
+/* A group an editor may look at but not hand out.  Greyed, because here the
+   point is that it is out of reach, but the badges beside it stay legible. */
+.groups-list label.locked { color: var(--ink-soft); }
+.groups-list label.locked input:disabled { opacity: 1; cursor: not-allowed; }
+
+/* The permission tick boxes on the groups page: one per line with its
+   explanation under it, which is the only way three similar-sounding powers
+   are distinguishable at a glance. */
+.plain-list { list-style: none; margin: 0; padding: 0; }
+.plain-list li + li { margin-top: 0.8rem; }
+.plain-list label { font-weight: 400; }
+.plain-list label .hint { margin-left: 1.4rem; }

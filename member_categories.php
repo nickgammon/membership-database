@@ -14,7 +14,7 @@
  */
 require_once __DIR__ . '/include/bootstrap.php';
 
-Auth::requireLogin();
+Auth::requireCan('admin');
 
 $id    = reqInt('id');
 $isNew = getStr('new') !== '';

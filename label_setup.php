@@ -11,7 +11,7 @@
 require_once __DIR__ . '/include/bootstrap.php';
 require_once __DIR__ . '/include/Labels.php';
 
-Auth::requireLogin();
+Auth::requireCan('edit');
 
 $id    = reqInt('id');
 $isNew = getStr('new') !== '';
