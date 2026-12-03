@@ -138,6 +138,11 @@ class Page
         if ($email !== '') {
             echo ' · <a href="mailto:', he($email), '">', he($email), '</a>';
         }
+        // The year is the current one rather than the year this was written.
+        // A credit line that quietly goes stale is worse than none, and
+        // .site-inner is already a wrapping flex row, so a third segment
+        // needs no stylesheet change.
+        echo ' · Designed by Nick Gammon and coded by Claude, ', date('Y');
         echo '</div>', "\n";
         echo "</footer>\n";
         echo "</body>\n</html>\n";
