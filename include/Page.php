@@ -75,8 +75,10 @@ class Page
                 self::navLink('labels.php', 'Labels');
                 self::navLink('summary.php', 'Summary');
             }
-            if (Auth::can('admin')) {
+            if (Auth::can('edit')) {
                 self::navLink('audit.php', 'Audit');
+            }
+            if (Auth::can('admin')) {
                 self::navLink('setup.php', 'Setup');
             }
             self::navLink('account.php', 'My account');

@@ -10,10 +10,17 @@
  * Filtering is deliberately plain SQL built here rather than through
  * MemberQuery: this selects log rows, not members, and the two have nothing
  * in common but the word "filter".
+ *
+ * Open to editors, because "who changed this address" is an editing question
+ * and the people who need the answer are the ones maintaining the register.
+ * Two things are held back from anybody who is not an administrator, both for
+ * the same reason -- the login panel is administrators-only on purpose:
+ * usernames (ChangeLog::ADMIN_ONLY) and the username fallback for a member
+ * with no name recorded.
  */
 require_once __DIR__ . '/include/bootstrap.php';
 
-Auth::requireCan('admin');
+Auth::requireCan('edit');
 
 const AUDIT_PAGE_SIZE = 50;
 
@@ -148,8 +155,17 @@ function whoDid(array $row): string
     if ($row['user_id'] === null) {
         return 'command line';
     }
+
     $name = trim((string) $row['By_Name']);
-    return $name !== '' ? $name : (string) ($row['By_Username'] ?? ('member ' . $row['user_id']));
+    if ($name !== '') {
+        return $name;
+    }
+
+    // Falling back to the username would hand an editor the very thing
+    // ChangeLog::ADMIN_ONLY withholds, by a side door.
+    return Auth::can('admin') && ($row['By_Username'] ?? '') !== ''
+        ? (string) $row['By_Username']
+        : 'member ' . $row['user_id'];
 }
 
 
@@ -233,7 +249,9 @@ Page::top('Audit', '', 'wide');
         <?php foreach ($whoDidThings as $u): ?>
           <option value="<?= (int) $u['user_id'] ?>"
                   <?= $userId === (string) $u['user_id'] ? ' selected' : '' ?>>
-            <?= he(trim((string) $u['Name']) ?: (string) ($u['Username'] ?? ('member ' . $u['user_id']))) ?>
+            <?= he(trim((string) $u['Name']) ?: whoDid(['user_id' => $u['user_id'],
+                                                          'By_Name' => '',
+                                                          'By_Username' => $u['Username']])) ?>
           </option>
         <?php endforeach; ?>
         <?php if ($hasCli): ?>
@@ -339,7 +357,11 @@ Page::top('Audit', '', 'wide');
               <?php foreach ($changed as $column => [$was, $now]): ?>
                 <li>
                   <span class="audit-field"><?= he($column) ?></span>
-                  <?= auditValue($was) ?> <span class="audit-arrow">&rarr;</span> <?= auditValue($now) ?>
+                  <?php if (ChangeLog::readableBy($column)): ?>
+                    <?= auditValue($was) ?> <span class="audit-arrow">&rarr;</span> <?= auditValue($now) ?>
+                  <?php else: ?>
+                    <span class="audit-empty"><?= he(ChangeLog::WITHHELD) ?></span>
+                  <?php endif; ?>
                 </li>
               <?php endforeach; ?>
             </ul>

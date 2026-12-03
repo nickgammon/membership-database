@@ -33,6 +33,22 @@ class ChangeLog
     public const REDACTED = ['Password_Hash'];
 
     /**
+     * Columns whose value only an administrator may read.
+     *
+     * The change history is open to editors, because "who changed this
+     * address" is an editing question.  A username is not: the login panel is
+     * administrators-only on purpose, and the login form is deliberately
+     * vague about whether an account exists at all, so a history that let an
+     * editor read off every administrator's username would quietly undo both.
+     * The entry still shows — somebody did change the record, and hiding that
+     * would be a lie — but the value is withheld.
+     *
+     * Password hashes need no entry here: they are redacted when written, so
+     * nobody sees them, administrator or not.
+     */
+    public const ADMIN_ONLY = ['Username'];
+
+    /**
      * Columns that are the machinery of logging in, not somebody's record.
      *
      * An update touching only these is not a change anybody wants to read
@@ -323,9 +339,20 @@ class ChangeLog
             if ($value === null || $value === '' || $value === 0 || $value === '0') {
                 continue;
             }
-            $out[$column] = $value;
+            $out[$column] = self::readableBy($column) ? $value : self::WITHHELD;
         }
         return $out;
+    }
+
+
+    /** What stands in for a value this reader may not see. */
+    public const WITHHELD = '(not shown)';
+
+
+    /** May the logged-in member read this column's value? */
+    public static function readableBy(string $column): bool
+    {
+        return !in_array($column, self::ADMIN_ONLY, true) || Auth::can('admin');
     }
 
 

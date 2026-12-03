@@ -208,7 +208,7 @@ is:
 | Flag | What it allows |
 |---|---|
 | `Grants_Viewing` | Search and list members, read whole records, print labels, build email lists, read the summary. Changes nothing. |
-| `Grants_Editing` | Members, contacts, payments, the mailing groups, and `label_setup.php`. |
+| `Grants_Editing` | Members, contacts, payments, the mailing groups, `label_setup.php`, and reading the change history. |
 | `Grants_Administration` | The Setup pages, the flags themselves, and handing out access: anybody's username and password, and the groups that grant any of this. |
 
 `Auth::can('view'|'edit'|'admin')` is the single definition and `Auth::requireCan()` the gate.
@@ -396,10 +396,19 @@ Two logs, answering different questions, and they must not be merged:
 | `esa_audit`, via `Auth::audit()` | what people **did** — logged in, failed to log in, exported an email list, deleted a member |
 | `esa_db_audit`, via `ChangeLog` | what the data **was** — one row per inserted, amended or deleted row, with a JSON snapshot either side |
 
-`audit.php` reads the second and is administrator-only. The columns are the
-Heidelberg `db_audit` table's, plus `member_id`, because the question is nearly
-always "what happened to this person" and that spans six tables whose own ids
-are no help.
+`audit.php` reads the second. It needs **editing**, not administration: "who
+changed this address" is an editing question and the people who need the answer
+are the ones maintaining the register. Two things are withheld from anybody
+who is not an administrator, both because the login panel is administrators-only
+on purpose — `ChangeLog::ADMIN_ONLY` (currently just `Username`) renders as
+`(not shown)`, and `whoDid()` stops falling back to a username for a member
+with no name recorded. The entry itself still shows: somebody did change the
+record, and hiding that would be a lie. Password hashes need no such rule,
+being redacted when written.
+
+The columns are the Heidelberg `db_audit` table's, plus `member_id`, because
+the question is nearly always "what happened to this person" and that spans six
+tables whose own ids are no help.
 
 **It is written from PHP, not from triggers**, and the reasons are worth keeping
 because triggers look like the obvious answer and HHS does use them:

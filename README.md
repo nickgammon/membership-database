@@ -81,7 +81,7 @@ groups they are in add up to:
 | Tick box | What it allows |
 |---|---|
 | **Look at the register** | Search and list members, read whole records, print labels, build email lists, read the summary. Changes nothing. This is the level for somebody doing a newsletter mailout. |
-| **Change member records** | Add, amend and delete members, their contact details and their payments, put them into the mailing groups, correct the label measurements. |
+| **Change member records** | Add, amend and delete members, their contact details and their payments, put them into the mailing groups, correct the label measurements, read the change history. |
 | **Administer the system** | The Setup pages, these tick boxes, and handing out access — anybody's username and password, and the groups that grant any of this. |
 
 The higher ones include the lower, so ticking *administer* on its own is
@@ -268,7 +268,10 @@ Three things worth knowing:
 A change made directly in the database, in phpMyAdmin or at a SQL prompt,
 leaves no entry here. That is a reason not to do it to a live register.
 
-The page is for administrators only.
+Anybody who may **change** member records may read it, since that is whose
+question it answers. One thing is held back from anybody who is not an
+administrator: a username. Setting a login is an administrator's job, so the
+history shows an editor that somebody's username was changed, but not to what.
 
 ## Summary
 
