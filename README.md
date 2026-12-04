@@ -598,7 +598,9 @@ include/             bootstrap, Database, Auth, ErrorHandler, Page, utils,
                      what changed), ChangeLog (the history), Labels (sheet
                      geometry), EmailList (de-duplicating and batching)
 schema/              the SQL, with {PREFIX} placeholders
-bin/                 command-line tools: install_schema, make_admin, demo_data
+bin/                 command-line tools: install_schema, make_admin, demo_data,
+                     map_interests (migration: proposes how the old Access
+                     interests map onto a short list plus a note)
 config-sample/       templates to copy outside the web root
 INSTALL.md           how to install it     LICENSE  BSD 3-Clause
 ```

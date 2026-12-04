@@ -73,7 +73,15 @@ php bin/make_admin.php <given> <family> <username> [email]
 php bin/make_admin.php --member=12 <username>     # a login for an existing member
 php bin/demo_data.php          # seven invented members, refuses if >5 already exist
 php bin/demo_data.php --force  # add them anyway
+php bin/map_interests.php      # propose how the Access interests map; writes a review CSV
 ```
+
+`map_interests.php` is migration tooling, not part of the running application:
+it reads the exported Access `MemberInterests` table and writes a file for a
+person to go through. **It writes nothing to the database, and that is the
+point** — its `HEADS` table is a proposal, the society has to settle its own
+interest list, and the rows it cannot place are flagged rather than guessed.
+Run it, read the output with them, correct it, import after.
 
 `install_schema.php` applies every `schema/*.sql` in name order, substituting the configured table
 prefix for `{PREFIX}`. **Re-running it is how a new schema file gets applied**, so every file has to
