@@ -45,9 +45,21 @@ save. Check syntax before considering a change done:
 php -l member.php
 ```
 
-Served by Apache from `/var/www/html/esa`, reachable at `http://10.0.0.2/esa/`. Demo logins are
-`marjorie` / `ephemera-demo-2026` and `keith` / `keith-demo-password`, both Administrators — two
-accounts on purpose, because several guards only fire when acting on somebody else's record.
+Served by Apache from `/var/www/html/esa`, reachable at `http://10.0.0.2/esa/`.
+
+**The invented demo members are gone from this machine.** As of 5 December 2026 the development
+database holds the society's **real imported register** — 284 members from their Access files, see
+**Importing the Access register** below. So:
+
+- Do not use the demo register as a reference for what is there; query it.
+- **Never use a real member's record as a write test.** Make a probe member, use it, delete it.
+  `bin/demo_data.php` still works if invented people are wanted, but it refuses to run where
+  members already exist unless forced, and forcing it mixes fiction into the real register.
+- The administrators are `nick`, created by the importer, which printed the password once and
+  stored only the hash; and five committee accounts carried over from Access with their own
+  passwords. No password is written down in this repository, and none should be.
+- Several guards only fire when acting on **somebody else's** record, so testing those needs two
+  accounts. Make the second one as a probe rather than borrowing a committee member's.
 
 `include/ErrorHandler.php` promotes **every** PHP warning and notice to an exception, so a page
 that renders at all is a page with no warnings in it. That makes end-to-end checking with `curl`
@@ -74,7 +86,59 @@ php bin/make_admin.php --member=12 <username>     # a login for an existing memb
 php bin/demo_data.php          # seven invented members, refuses if >5 already exist
 php bin/demo_data.php --force  # add them anyway
 php bin/map_interests.php      # propose how the Access interests map; writes a review CSV
+php bin/import_access.php --wipe --admin=<username>   # load the Access register
 ```
+
+### Importing the Access register
+
+The society's register arrived as a split Access pair — `Ephemera2023.accdb` (forms, queries,
+reports) and `Ephemera_BackEnd.accdb` (the data). Both live in **`/var/www/import/`**, outside the
+web root and git-ignored, because they are member PII and Apache was serving the 7.8 MB front end
+to anyone who could reach the box. `mdb-export` puts the tables in `/var/www/import/csv/`.
+
+The order is: `mdb-export` → `map_interests.php` → read the map with the society →
+`import_access.php --wipe`. It is a **replace, not a merge**, and refuses to run without `--wipe`
+where members exist. Take a `mysqldump` first; the script deliberately does not, because on the
+live host there may be no shell to take one from.
+
+**The rule it follows: normalise formatting, never invent a value.** So 251 shouted names are
+title-cased, because ALL CAPITALS is a typing convention nobody wants on a label; but a join date
+of 2105-02-02 is imported exactly as it stands and reported, because only a person knows whether
+that was 2005 or 2015. Everything uncertain goes in the review list the script prints rather than
+into the data.
+
+Six things it decides that are not obvious from the code:
+
+1. **Member ids are preserved from Access.** Their register has no separate member number, so the
+   id *is* the member number as far as the committee is concerned, and keeping it means an
+   imported row can still be checked against the `.accdb` file.
+2. **Institutions have their name split across both name columns** — FNAME "NARRACAN HISTORICAL",
+   SNAME "SOCIETY OF GIPPSLAND" — so a name containing an organisation word is rejoined into
+   `Organisation` with the person columns left empty. 14 of 284, no false positives; the two
+   people filed under an institution category stay people.
+3. **`Date_Left` is the one place the rule is bent, knowingly.** Access records departure as
+   `IsActive = 0` with no date anywhere, and this model reads a null `Date_Left` as "still a
+   member" — so leaving it null would put 57 former members back on the mailing lists. The least
+   bad date available is used and every one is reported.
+4. **Title-casing is word by word, not string by string**, because the two name columns are often
+   in different cases and get joined. "Is this word shouted" counts upper against lower rather
+   than asking for no lower-case letter at all: `McROBERT` has one and is plainly still shouting.
+   `Mc` and `O'` take the inner capital; **`Mac` does not**, because MacKay and Mackenzie are both
+   ordinary, so it is reported instead of guessed.
+5. **Contact values are checked by `Contacts::clean()` but never rejected.** A bad value already
+   in their register is a thing to report and fix, not a reason to drop a member's only phone
+   number.
+6. **The Administrator group is created by the importer.** Nothing in the Access data grants any
+   access at all — it had a `User` table and no permission model — so without this the imported
+   database has no way to log in.
+
+**On the Access passwords:** an Access `User` table may hold its logins in the
+clear. They are carried over on request, through `Auth::hash()`, so nothing
+readable is ever stored. Expect some to fall under whatever length
+`Auth::passwordProblem()` asks for: that lets them log in but not re-set to the
+same thing, which is the right way round. A login on a member who has left
+cannot be used at all — `Auth::eligibleMember()` wants a null `Date_Left`,
+re-checked every request — so the importer says so rather than quietly
 
 `map_interests.php` is migration tooling, not part of the running application:
 it reads the exported Access `MemberInterests` table and writes a file for a

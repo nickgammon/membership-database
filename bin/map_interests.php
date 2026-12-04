@@ -269,7 +269,8 @@ function unfiller(string $s): string
     // Removing a word from the middle of "ACF/POW/FUNNY MONEY" leaves the
     // separators either side of the hole; collapse those runs rather than
     // write "Acf/ /Funny Money" into somebody's record.
-    $s = preg_replace('#[\s\-&,/]*([\-&,/])[\s\-&,/]*#', '$1 ', $s);
+    // ' $1 ' not '$1 ': keeping only the trailing space gave "Post& Cig Cards".
+    $s = preg_replace('#[\s\-&,/]*([\-&,/])[\s\-&,/]*#', ' $1 ', $s);
     return trim(preg_replace('/\s+/', ' ', $s), " \t-&,/");
 }
 

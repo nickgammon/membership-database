@@ -601,7 +601,9 @@ include/             bootstrap, Database, Auth, ErrorHandler, Page, utils,
 schema/              the SQL, with {PREFIX} placeholders
 bin/                 command-line tools: install_schema, make_admin, demo_data,
                      map_interests (migration: proposes how the old Access
-                     interests map onto a short list plus a note)
+                     interests map onto a short list plus a note),
+                     import_access (migration: loads the Access register,
+                     replacing what is there, and reports what needs a person)
 config-sample/       templates to copy outside the web root
 INSTALL.md           how to install it     LICENSE  BSD 3-Clause
 ```
