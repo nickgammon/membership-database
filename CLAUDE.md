@@ -429,6 +429,24 @@ the other theme's look. For the same reason form controls are matched **by exclu
 styling: that list missed `tel`, `url` and `number`, and a phone field came out black on white in
 dark mode.
 
+**That exclusion list has a sting: six attribute `:not()`s give the rule specificity (0,6,1),
+which no class selector can beat.** So restyling one input's padding or font silently does
+nothing, and the symptom is a control that renders at the default size with no error anywhere.
+`.inline-select` looks like a counter-example and is not — it overrides the `select` branch of
+the same rule, which is only (0,0,1). The stylesheet's **one `!important`**, on
+`.tag-list-detailed .tag-detail`, is there for exactly this and says so in a comment. Prefer
+that to wrapping the exclusions in `:where()` to lower the global rule: that would also hand the
+win to every rule currently losing to it, including the row-error and read-only ones, and the
+cascade in this file has already produced one shipped bug.
+
+**`:has()` is used, once, and is worth reaching for before JavaScript.**
+`.tag-list-detailed li:not(:has(input[type="checkbox"]:checked)) .tag-detail` hides an
+interest's note box until the interest is ticked. `:checked` is live, so it reveals and hides
+as the box is ticked with no script, no handler to bind, and no flash of boxes being hidden
+after the page has painted. A browser too old for `:has()` shows every box, which is how the
+page behaved before it existed — the fallback is the previous design, not a broken one. That is
+the test to apply to any `:has()` added later.
+
 The login page and the error page follow the device, having no member to ask. The error page in
 particular can run before the database is reachable.
 
@@ -653,6 +671,15 @@ Four things about it that are load-bearing:
 4. The note is shown in brackets after the name wherever a member's interests
    are listed — `MemberTags::label()`. The note is the point of the entry as
    often as the bucket is.
+
+On the form, **a note box appears only once its interest is ticked**, done in
+CSS with `:has()` rather than script — see **Appearance**. Every box is in the
+markup regardless, so an un-ticked box keeps what was typed in it and
+re-ticking brings the words back; `MemberTags::save()` ignores a note whose
+interest is not ticked, so nothing hidden can be written by accident. There is
+no placeholder in the box: the word "Details" repeated down twelve rows was
+clutter, and the hint above the list already says what they are for. The
+`aria-label` is what names each box, and must stay.
 
 **One trap, and it cost real time here.** `member.php` saves inside a
 `Database::transaction(function () use (…))` with an explicit capture list.

@@ -561,13 +561,49 @@ pre.addresses {
 .tag-list-detailed {
   grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
   gap: 0.3rem 1rem;
+  align-items: start;        /* rows differ in height once boxes come and go */
 }
+
+/* A note box shows only while its interest is ticked, which is what stops a
+   list of twelve reading as a wall of empty fields.
+
+   :has() rather than JavaScript, which was the obvious way and is the worse
+   one: :checked is live, so the box appears and disappears as the tick is
+   made with no script, no event handler to bind, and no flash of boxes being
+   hidden after the page has already painted. A browser too old for :has()
+   shows every box, which is exactly how this page behaved before, so the
+   fallback is the previous design rather than a broken one.
+
+   An un-ticked box keeps whatever was typed in it — the input is hidden, not
+   removed, so re-ticking brings the words back — and MemberTags::save()
+   ignores a note whose interest is not ticked, so nothing hidden can be
+   written by accident. */
+.tag-list-detailed li:not(:has(input[type="checkbox"]:checked)) .tag-detail {
+  display: none;
+}
+/* !important, which is the only one in this stylesheet, so it needs its
+   reason. The global form-control rule matches inputs by exclusion —
+   input:not([type="checkbox"]):not([type="radio"])… — and six attribute
+   :not()s give it specificity (0,6,1). No class selector reaches that, so
+   without !important this rule's padding and font-size are ignored and the
+   box renders 43px tall, which is the opposite of small.
+
+   The alternative was to lower the global rule by wrapping its exclusions in
+   :where(). That is tidier and was not done on purpose: it would also hand
+   the win to every other rule currently losing to it, including the
+   row-error and read-only ones, and this stylesheet has already shipped a
+   bug where the error page's message came out grey on white because two
+   rules of equal specificity were the wrong way round. A contained
+   !important on one small control is the smaller risk.
+
+   Note .inline-select nearby looks like a counter-example but is not: it
+   overrides the `select` branch of that same rule, which is only (0,0,1). */
 .tag-list-detailed .tag-detail {
   display: block;
   width: calc(100% - 1.4rem);
   margin: 0 0 0 1.4rem;
-  padding: 0.05rem 0.3rem;
-  font-size: 0.8rem;
+  padding: 0.1rem 0.3rem !important;
+  font-size: 0.8rem !important;
   line-height: 1.35;
 }
 

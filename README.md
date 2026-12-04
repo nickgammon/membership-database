@@ -32,9 +32,10 @@ Licensed under the [BSD 3-Clause licence](LICENSE).
 - Address labels onto any label stationery, printed by the browser.
 - Member categories, interests and skills, each searchable. An interest may
   carry a note in the member's own words — *Postcards: Gippsland* — and that
-  note is searchable too. The member list's Notes column shows a member's
-  groups, skills, interests and own notes, one line each, only where there is
-  something to show.
+  note is searchable too. The box for it appears when you tick the interest,
+  so an untouched form is not a wall of empty fields. The member list's Notes
+  column shows a member's groups, skills, interests and own notes, one line
+  each, only where there is something to show.
 - Payments: one row per payment received, with the history kept.
 - Groups, categories, interests, skills, contact types and label stationery
   all maintainable in the browser.
