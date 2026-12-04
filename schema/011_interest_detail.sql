@@ -1,0 +1,36 @@
+-- ---------------------------------------------------------------------------
+-- A member's own words about one of their interests.
+--
+-- The interest list is curated and coarse -- Postcards, Labels, Advertising.
+-- What a member actually collects is narrower than any list the society could
+-- agree on in advance: Postcards, but Gippsland ones; Labels, but beer bottle
+-- labels; and sometimes a thing with no format at all behind it, like Cadbury
+-- or Norman Lindsay.
+--
+-- The society's existing Access register tried to hold all of that in the
+-- reference list itself, and the result says plainly why that does not work:
+-- 360 distinct "interests" across 284 members, 311 of them held by exactly
+-- one person.  It was not a vocabulary, it was free text with a lookup table
+-- wrapped round it, and the tick-box list it would produce here would be
+-- unusable.  Those 360 strings also do not form a hierarchy, which was the
+-- other candidate: people typed along at least six different axes at once --
+-- format (Postcards), subject (Royalty), brand (Cadbury), place (Wangaratta),
+-- period (1950s) and person (Norman Lindsay).  A parent/child tree holds one
+-- axis.  A free-text qualifier holds all six.
+--
+-- So the detail goes on the LINK row, not on the interest: it is this
+-- member's note about this interest, not a property of the interest.  One per
+-- member per interest, which keeps the existing primary key -- somebody with
+-- two things to say about postcards writes "Gippsland, 1900-1990" in the one
+-- field.
+--
+-- No index.  The filter that reads it is a substring match, which no index
+-- would serve, and the table is a few hundred rows.
+--
+-- Skills deliberately do not get one.  "Will answer queries" needs no
+-- qualifier.  MemberTags carries the column as a per-kind flag rather than a
+-- fact about every such list, so a third list can have one or not.
+-- ---------------------------------------------------------------------------
+
+ALTER TABLE `{PREFIX}member_interest`
+  ADD COLUMN `Detail` varchar(255) DEFAULT NULL AFTER `Interest_ID`;

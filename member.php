@@ -317,12 +317,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Which interests and skills were ticked.  MemberTags::save() drops
         // anything that is not a real id, so a tampered form cannot create
         // dangling links; this only has to gather them.
-        $wantTags = [];
+        //
+        // Notes are gathered for every id the form offered, not only the
+        // ticked ones, and MemberTags::save() keeps the ones that matter:
+        // somebody who un-ticks an interest by mistake and ticks it again
+        // before saving still has what they had typed beside it.
+        $wantTags       = [];
+        $wantTagDetails = [];
         foreach (['interest' => 'interests', 'skill' => 'skills'] as $kind => $field) {
             $wantTags[$kind] = [];
             foreach ((array) ($_POST[$field] ?? []) as $v) {
                 if (preg_match('/^\d+$/', (string) $v)) {
                     $wantTags[$kind][] = (int) $v;
+                }
+            }
+
+            $wantTagDetails[$kind] = [];
+            if (MemberTags::hasDetail($kind)) {
+                foreach ((array) ($_POST[$field . '_detail'] ?? []) as $tagId => $note) {
+                    if (preg_match('/^\d+$/', (string) $tagId) && is_string($note)) {
+                        $wantTagDetails[$kind][(int) $tagId] = $note;
+                    }
                 }
             }
         }
@@ -404,6 +419,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'interest' => Baseline::postedIds('interests'),
             'skill'    => Baseline::postedIds('skills'),
         ];
+        $wasTagDetails = [
+            'interest' => Baseline::postedDetails('interests'),
+            'skill'    => Baseline::postedDetails('skills'),
+        ];
 
         $core = [
             'Given_Name'        => $given,
@@ -461,7 +480,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$errors) {
             [$newId, $touched] = Database::transaction(function () use (
                 $core, $changes, $id, $isNew, $wantGroups, $wasGroups,
-                $contactRows, $wantTags, $wasTags
+                $contactRows, $wantTags, $wasTags, $wantTagDetails, $wasTagDetails
             ) {
                 $touched = 0;
 
@@ -480,7 +499,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $touched += saveGroups($memberId, $wantGroups, $wasGroups);
                 $touched += applyContacts($memberId, $contactRows);
                 foreach ($wantTags as $kind => $ids) {
-                    $touched += MemberTags::save($kind, $memberId, $ids, $wasTags[$kind] ?? null);
+                    // Both detail arrays must be in the closure's use list
+                    // above.  Reading them with ?? on a variable that is not
+                    // captured is silent — no notice for ErrorHandler to
+                    // promote — so a missing capture here does not fail, it
+                    // just quietly stops saving the notes.
+                    $touched += MemberTags::save(
+                        $kind, $memberId, $ids, $wasTags[$kind] ?? null,
+                        $wantTagDetails[$kind] ?? [], $wasTagDetails[$kind] ?? null
+                    );
                 }
 
                 // Stamp only a real amendment.  Saving a form nobody altered
@@ -1047,15 +1074,26 @@ if ($errors && isset($contactRows)) {
 // Always offer three blank Add rows beyond anything already pending.
 $addRows = array_pad($pending, count($pending) + 3, null);
 
-$memberTagIds = [];
+$memberTagIds     = [];
+$memberTagDetails = [];
 foreach (['interest', 'skill'] as $kind) {
-    $memberTagIds[$kind] = $isNew ? [] : MemberTags::forMember($kind, $id);
+    $memberTagIds[$kind]     = $isNew ? [] : MemberTags::forMember($kind, $id);
+    $memberTagDetails[$kind] = $isNew ? [] : MemberTags::detailsForMember($kind, $id);
 }
-// Ticks that were rejected by validation should survive the redisplay.
+// Ticks and notes that were rejected by validation should survive the
+// redisplay, or an editor loses typing they cannot get back.
 if ($errors) {
     foreach (['interest' => 'interests', 'skill' => 'skills'] as $kind => $field) {
         if (isset($_POST[$field])) {
             $memberTagIds[$kind] = array_map('intval', (array) $_POST[$field]);
+        }
+        if (isset($_POST[$field . '_detail']) && MemberTags::hasDetail($kind)) {
+            $memberTagDetails[$kind] = [];
+            foreach ((array) $_POST[$field . '_detail'] as $tagId => $note) {
+                if (preg_match('/^\d+$/', (string) $tagId) && is_string($note)) {
+                    $memberTagDetails[$kind][(int) $tagId] = trim(lf($note));
+                }
+            }
         }
     }
 }
@@ -1080,6 +1118,12 @@ $formSets = [
     'groups'    => Baseline::postedIds('groups')    ?? $memberGroupIds,
     'interests' => Baseline::postedIds('interests') ?? $memberTagIds['interest'],
     'skills'    => Baseline::postedIds('skills')    ?? $memberTagIds['skill'],
+];
+// The notes the form started with, on the same three rules as $formBaseline
+// above.  Only kinds that have notes appear.
+$formDetails = [
+    'interests' => Baseline::postedDetails('interests')
+                   ?? ($isNew ? [] : MemberTags::detailsForMember('interest', $id)),
 ];
 
 // Posted-but-rejected group ticks should survive a validation error.
@@ -1114,7 +1158,7 @@ Page::top($isNew ? 'Add a member' : $title, '');
 <form method="post" action="member.php<?= $isNew ? '' : '?id=' . $id ?>" class="record">
   <?= csrfField() ?>
   <input type="hidden" name="action" value="save">
-<?= Baseline::hidden($formBaseline, $formSets) ?>
+<?= Baseline::hidden($formBaseline, $formSets, $formDetails) ?>
 <?php
   // One disabled wrapper rather than an attribute on every control, and a
   // separate read-only rendering of the whole record would be a second thing
@@ -1359,15 +1403,34 @@ Page::top($isNew ? 'Add a member' : $title, '');
           <a href="tags.php?kind=<?= he($kind) ?>">Add some</a>.
         </p>
       <?php else: ?>
-        <ul class="groups-list tag-list">
+        <?php if ($k['detail'] !== null): ?>
+          <?php // NOT escaped, and the only such exception on this page: the hint
+                // is a fixed string in MemberTags::kinds() carrying <em> and an
+                // mdash, not anything a member or the database supplied.  If it
+                // ever becomes editable it must go through he() like the rest. ?>
+          <p class="hint"><?= $k['detail_hint'] ?></p>
+        <?php endif; ?>
+        <ul class="groups-list tag-list<?= $k['detail'] !== null ? ' tag-list-detailed' : '' ?>">
           <?php foreach ($available as $t): ?>
+            <?php $tagId = (int) $t[$k['key']]; ?>
             <li>
               <label>
                 <input type="checkbox" name="<?= he($k['many']) ?>[]"
-                       value="<?= (int) $t[$k['key']] ?>"
-                  <?= in_array((int) $t[$k['key']], $memberTagIds[$kind], true) ? ' checked' : '' ?>>
+                       value="<?= $tagId ?>"
+                  <?= in_array($tagId, $memberTagIds[$kind], true) ? ' checked' : '' ?>>
                 <?= he($t['Name']) ?>
               </label>
+              <?php if ($k['detail'] !== null): ?>
+                <?php // Always shown, not revealed by the tick: this has to work
+                      // with no JavaScript, and a field that appears only once
+                      // the box is ticked needs script to appear. ?>
+                <input type="text" class="tag-detail"
+                       name="<?= he($k['many']) ?>_detail[<?= $tagId ?>]"
+                       maxlength="255"
+                       aria-label="<?= he($k['detail'] . ' for ' . $t['Name']) ?>"
+                       placeholder="<?= he($k['detail']) ?>"
+                       value="<?= he((string) ($memberTagDetails[$kind][$tagId] ?? '')) ?>">
+              <?php endif; ?>
             </li>
           <?php endforeach; ?>
         </ul>

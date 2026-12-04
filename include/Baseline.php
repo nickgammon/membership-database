@@ -165,8 +165,14 @@ class Baseline
      *
      * $sets maps a field name to a list of ids, for the group and tag ticks:
      * those merge as two sets of deltas rather than column by column.
+     *
+     * $details maps a field name to [id => note], for the free-text note an
+     * interest may carry on its link row. Without it a second editor's note
+     * would be overwritten by whatever was on the page when this form loaded,
+     * which is the very bug the baseline exists to prevent — the ticks were
+     * protected and the words beside them would not have been.
      */
-    public static function hidden(array $was, array $sets = []): string
+    public static function hidden(array $was, array $sets = [], array $details = []): string
     {
         $html = '';
         foreach (self::MEMBER_COLUMNS as $column) {
@@ -176,6 +182,12 @@ class Baseline
         foreach ($sets as $field => $ids) {
             $html .= '<input type="hidden" name="was_' . he($field) . '" value="'
                    . he(implode(',', array_map('intval', $ids))) . '">' . "\n";
+        }
+        foreach ($details as $field => $notes) {
+            foreach ($notes as $id => $note) {
+                $html .= '<input type="hidden" name="was_' . he($field) . '_detail['
+                       . (int) $id . ']" value="' . he((string) $note) . '">' . "\n";
+            }
         }
         return $html;
     }
@@ -203,5 +215,35 @@ class Baseline
             }
         }
         return $ids;
+    }
+
+
+    /**
+     * The free-text notes a ticked list arrived with, keyed by id, or null if
+     * the form carried no baseline for that list at all.
+     *
+     * Presence is judged on the ids baseline, not on the notes themselves: a
+     * member with ticks but nothing written against any of them posts no note
+     * fields whatever, and reading that as "no baseline" would hand every
+     * save the write-everything fallback and lose the protection.
+     */
+    public static function postedDetails(string $field): ?array
+    {
+        if (!is_string($_POST['was_' . $field] ?? null)) {
+            return null;
+        }
+
+        $raw = $_POST['was_' . $field . '_detail'] ?? [];
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $notes = [];
+        foreach ($raw as $id => $note) {
+            if (preg_match('/^\d+$/', (string) $id) && is_string($note)) {
+                $notes[(int) $id] = lf($note);
+            }
+        }
+        return $notes;
     }
 }

@@ -315,6 +315,19 @@ legend { font-weight: 600; padding: 0 0.4rem; }
 }
 .filter-groups .hint { margin-top: 0.45rem; }
 
+/* The free-text box that narrows a tick list — "Interests mentioning
+   Gippsland". Inside the same fieldset as the ticks, because the two combine
+   to mean one thing. */
+.filter-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0;
+}
+.filter-detail label { font-weight: 400; white-space: nowrap; }
+.filter-detail input { flex: 1 1 10rem; min-width: 0; }
+
 .inline-select {
   width: auto;
   display: inline-block;
@@ -535,6 +548,23 @@ pre.addresses {
   gap: 0.15rem 1rem;
 }
 .tag-list li { margin: 0; }
+
+/* The same, where each tick carries a free-text note beside it. The columns
+   are wider because a note needs room to read, and the note sits under its
+   own label rather than next to it so that the tick boxes still line up in a
+   scannable column. Indented to the text of the label above, which is what
+   shows that the two belong together without a box round them. */
+.tag-list-detailed {
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.5rem 1rem;
+}
+.tag-list-detailed .tag-detail {
+  display: block;
+  width: calc(100% - 1.4rem);
+  margin: 0.1rem 0 0 1.4rem;
+  padding: 0.15rem 0.35rem;
+  font-size: 0.9rem;
+}
 
 /* "Last amended by David on 5 Aug 2026 at 7:21pm" — the Access form shows
    the same thing at the foot of the member details. */

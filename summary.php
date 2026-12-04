@@ -13,6 +13,14 @@
  * then be free to disagree with the list it claims to summarise — and a
  * statistic nobody can click through to check is a statistic nobody can
  * trust. One small COUNT(*) per line is a price worth paying for that.
+ *
+ * One filter is deliberately absent, and it is the only one: `interestdetail`,
+ * the free-text search over what a member wrote beside an interest. Every
+ * other filter is a closed set of choices, so it yields a fixed list of lines
+ * to count. That one takes any string anybody might type, and the honest
+ * summary of it would be a count per distinct note — a few hundred lines of
+ * one, which is a report of the data rather than a summary of the filters.
+ * A filter added later still needs a box here unless it is free text too.
  */
 require_once __DIR__ . '/include/bootstrap.php';
 require_once __DIR__ . '/include/MemberQuery.php';

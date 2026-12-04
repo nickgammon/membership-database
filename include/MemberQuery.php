@@ -153,6 +153,21 @@ class MemberQuery
             }
         }
 
+        // The words a member wrote against an interest of theirs.  This is
+        // where most of what the register actually knows about collecting
+        // lives -- "Cadbury", "Gippsland", "Norman Lindsay" are details, not
+        // interests -- so without this filter the field would be decorative
+        // and the question the membership secretary gets asked most, who
+        // collects X, would have no answer.
+        //
+        // One substring, not split into words like `q` is: these are short
+        // phrases and "beer bottle" should not also match a note saying beer
+        // somewhere and bottle somewhere else.
+        $detail = $_GET['interestdetail'] ?? $_POST['interestdetail'] ?? '';
+        if (is_scalar($detail) && trim((string) $detail) !== '') {
+            $out['interestdetail'] = trim((string) $detail);
+        }
+
         return $out;
     }
 
@@ -215,6 +230,9 @@ class MemberQuery
             if (count($ids) > 1 && ($extra[$name . 'match'] ?? 'any') === 'all') {
                 $params[$name . 'match'] = 'all';
             }
+        }
+        if (is_string($extra['interestdetail'] ?? null) && $extra['interestdetail'] !== '') {
+            $params['interestdetail'] = $extra['interestdetail'];
         }
         if ($query !== '')   { $params['q'] = $query; }
         if ($groupIds)       { $params['group'] = $groupIds; }
@@ -288,7 +306,9 @@ class MemberQuery
      * Interests, skills and groups are deliberately NOT searched here.
      * Each has its own tick boxes, and folding them in would make a search
      * for "volunteer" quietly return everybody in the Volunteer group
-     * alongside the member whose notes mention volunteering.
+     * alongside the member whose notes mention volunteering.  Nor are the
+     * free-text notes beside an interest, for the same reason: they have
+     * their own box, `interestdetail`, which says what it is searching.
      */
     public static function where(string $query, array $groupIds, string $status,
                                  array &$params, string $groupMatch = 'any',
@@ -390,6 +410,34 @@ class MemberQuery
             }
         }
 
+        // The free-text note against an interest.  Its own EXISTS, narrowed to
+        // the chosen interests when there are any, so "Postcards" plus
+        // "Gippsland" means one interest row that is both -- rather than a
+        // member who collects postcards and has written Gippsland against
+        // something else entirely.
+        //
+        // Deliberately not folded into the per-interest tests above: with
+        // interestmatch=all that would read as "every chosen interest mentions
+        // Gippsland", which is not a question anybody asks.
+        $detail = $extra['interestdetail'] ?? null;
+        if (is_string($detail) && $detail !== '') {
+            $sql = 'EXISTS (SELECT 1 FROM `' . MEMBER_INTEREST_TABLE . '` d
+                             WHERE d.`Member_ID` = m.`Member_ID`
+                               AND d.`Detail` LIKE ?';
+            $chosen = $extra['interest'] ?? [];
+            if (is_array($chosen) && $chosen) {
+                $sql .= ' AND d.`Interest_ID` IN ('
+                      . implode(', ', array_fill(0, count($chosen), '?')) . ')';
+            }
+            $where[] = $sql . ')';
+            $params[] = '%' . self::escapeLike($detail) . '%';
+            if (is_array($chosen) && $chosen) {
+                foreach ($chosen as $cid) {
+                    $params[] = $cid;
+                }
+            }
+        }
+
         // Members an email cannot reach.  The point of it is to label exactly
         // the people a mailing missed, so that posting the newsletter does not
         // also post it to everybody who already had it by email.
@@ -413,9 +461,7 @@ class MemberQuery
         }
 
         foreach (preg_split('/\s+/', $query, -1, PREG_SPLIT_NO_EMPTY) as $word) {
-            // Escape the LIKE wildcards so a member searching for "50%" does
-            // not match everybody.
-            $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $word) . '%';
+            $like = '%' . self::escapeLike($word) . '%';
             $where[] = '(m.`Given_Name` LIKE ? OR m.`Family_Name` LIKE ?
                          OR m.`Organisation` LIKE ? OR m.`Notes` LIKE ?
                          OR EXISTS (SELECT 1 FROM `' . CONTACT_TABLE . '` c
@@ -424,6 +470,20 @@ class MemberQuery
         }
 
         return implode("\n       AND ", $where);
+    }
+
+
+    /**
+     * A search term with the LIKE wildcards made literal, so that somebody
+     * searching for "50%" does not match everybody.
+     *
+     * One definition rather than the same str_replace written at each call
+     * site: there are two now, and the second was added without noticing the
+     * first for long enough to be worth preventing.
+     */
+    private static function escapeLike(string $term): string
+    {
+        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term);
     }
 
 
@@ -497,6 +557,10 @@ class MemberQuery
             $joiner = ($extra[$name . 'match'] ?? 'any') === 'all' ? ' and ' : ' or ';
             $list   = $names ? implode(', ', $names) . $joiner . $last : $last;
             $parts[] = ($name === 'interest' ? 'interested in ' : 'skilled in ') . $list;
+        }
+
+        if (is_string($extra['interestdetail'] ?? null) && $extra['interestdetail'] !== '') {
+            $parts[] = 'whose interest notes mention "' . $extra['interestdetail'] . '"';
         }
 
         if ($noEmailOnly) {

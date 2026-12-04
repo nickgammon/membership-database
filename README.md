@@ -30,9 +30,11 @@ Licensed under the [BSD 3-Clause licence](LICENSE).
 - Staying logged in on several machines at once, each revocable separately.
 - Email lists, de-duplicated and split into batches your mail provider will accept.
 - Address labels onto any label stationery, printed by the browser.
-- Member categories, interests and skills, each searchable. The member list's
-  Notes column shows a member's groups, skills, interests and own notes,
-  one line each, only where there is something to show.
+- Member categories, interests and skills, each searchable. An interest may
+  carry a note in the member's own words — *Postcards: Gippsland* — and that
+  note is searchable too. The member list's Notes column shows a member's
+  groups, skills, interests and own notes, one line each, only where there is
+  something to show.
 - Payments: one row per payment received, with the history kept.
 - Groups, categories, interests, skills, contact types and label stationery
   all maintainable in the browser.
@@ -65,7 +67,7 @@ to work.
 | `esa_db_audit` | The change history: one row per insert, amendment or deletion, with a JSON snapshot either side. No foreign keys, so a deleted member's history survives them. |
 | `esa_session` | One row per logged-in browser. The cookie holds `selector:verifier`; only the SHA-256 of the verifier is stored, so a copy of this table cannot be replayed as a login. |
 | `esa_member_category` | What kind of membership someone holds. A member is in one, or none. |
-| `esa_interest` / `esa_member_interest` | What members collect or care about; many-to-many. |
+| `esa_interest` / `esa_member_interest` | What members collect or care about; many-to-many. The link row carries `Detail`, a free-text note in the member's own words about that one interest. |
 | `esa_skill` / `esa_member_skill` | What members can help with; same shape as interests. |
 | `esa_payment` | One row per payment received, so the history survives. |
 | `esa_label` | One row per kind of label sheet, holding the exact geometry in millimetres. The idea is borrowed from the Heidelberg Historical Society's label table; nothing is shared with it. |
@@ -274,6 +276,12 @@ label or in an email list.
   A complimentary category cannot also carry a fee.
 - **`tags.php?kind=interest`** and **`?kind=skill`** — one page for both, since they are
   the same shape. An entry any member holds cannot be deleted.
+  **Keep the interest list short and broad.** What a member actually collects
+  goes in the note beside their tick on the member form, not in this list:
+  *Postcards* belongs here, *Gippsland postcards* does not. The society's old
+  Access register had 360 interests for 284 members, 311 of them held by one
+  person each, which is a list nobody can use. Thirty or forty buckets, with
+  the particulars in the notes, is the shape this is built for.
 - **`label_setup.php`** — the label geometry (see below).
 
 ### Kinds, and what they do
@@ -333,6 +341,17 @@ next such list costs one call.
 Any-of is one `EXISTS` with an `IN` list rather than a join, so a member
 holding three of the chosen interests still appears once; all-of is one
 `EXISTS` each, ANDed.
+
+The Interests block has one extra box, **Details mentioning**, which searches
+the note a member wrote beside an interest of theirs. Much of what the register
+knows about collecting is in there rather than in the interest itself — Cadbury,
+Wangaratta, beer bottle labels — so this is the box that answers "who collects
+X". Typed on its own it searches every interest. Combined with ticked
+interests it narrows to those: Postcards ticked and *Gippsland* typed finds the
+member whose **postcard** note says Gippsland, not one who collects postcards
+and wrote Gippsland against something else. It matches the phrase as a whole,
+so *beer bottle* does not find a note mentioning beer in one place and bottle
+in another.
 
 Category is a single dropdown, since a member is in exactly one. It also
 offers **No category**, which is a real question of imported data.
@@ -461,7 +480,9 @@ other. A save writes only the fields that editor actually changed, so the
 secretary saving a phone number no longer puts back the paid-until date as it
 stood when her page loaded. Groups, interests and skills work the same way:
 what you ticked and un-ticked is applied, so a group somebody else added while
-your page was open stays added.
+your page was open stays added. The notes beside the interests are covered too
+— only the ones you actually typed in are written, so somebody else's note
+survives your save even though your page was showing the older version of it.
 
 Where two people really have changed the *same* field, the save stops and says
 so, naming the field, the value now stored and who put it there:

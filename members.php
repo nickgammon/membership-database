@@ -219,7 +219,8 @@ Page::top('Members', '', 'wide');
    * and the next such list should cost one call.
    */
   function filterTicks(string $legend, string $field, array $items, string $idKey,
-                       array $selected, string $matchValue, string $hint): void
+                       array $selected, string $matchValue, string $hint,
+                       ?string $detailLabel = null, string $detailValue = ''): void
   {
       if (!$items) {
           return;
@@ -256,6 +257,18 @@ Page::top('Members', '', 'wide');
             </li>
           <?php endforeach; ?>
         </ul>
+        <?php if ($detailLabel !== null): ?>
+          <?php // Inside the same fieldset as the ticks, because the two combine:
+                // ticking Postcards and typing Gippsland means one interest that
+                // is both, and a box floating elsewhere on the form would not
+                // say so.  See MemberQuery::where(). ?>
+          <p class="filter-detail">
+            <label for="<?= he($field) ?>detail"><?= he($detailLabel) ?> mentioning</label>
+            <input type="search" id="<?= he($field) ?>detail"
+                   name="<?= he($field) ?>detail" value="<?= he($detailValue) ?>"
+                   placeholder="Gippsland, Cadbury, beer bottle&hellip;">
+          </p>
+        <?php endif; ?>
         <?php if ($hint !== ''): ?>
           <span class="hint"><?= $hint ?></span>
         <?php endif; ?>
@@ -270,7 +283,11 @@ Page::top('Members', '', 'wide');
   filterTicks('Interests', 'interest', $allInterests, 'Interest_ID',
       $extra['interest'] ?? [], $extra['interestmatch'] ?? 'any',
       'For a mailout to everybody interested in paintings <em>or</em> drawings, '
-      . 'tick both and leave it on <em>any</em>.');
+      . 'tick both and leave it on <em>any</em>. The box above searches what '
+      . 'members wrote beside an interest of theirs, so it finds the collector '
+      . 'of Cadbury wrappers whatever they were filed under.',
+      MemberTags::kind('interest')['detail'],
+      (string) ($extra['interestdetail'] ?? ''));
 
   filterTicks('Skills', 'skill', $allSkills, 'Skill_ID',
       $extra['skill'] ?? [], $extra['skillmatch'] ?? 'any', '');

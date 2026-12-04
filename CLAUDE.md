@@ -329,7 +329,14 @@ is included — put any new filter there rather than in a page.
 
 Groups, interests and skills are each multi-select with any/all semantics (`group[]=` plus
 `groupmatch`, and the same for `interest` and `skill`), rendered by one `filterTicks()` call
-each so they cannot drift apart. Any-of is one `EXISTS` with an `IN` list rather than a join,
+each so they cannot drift apart. Interests carry one filter more: `interestdetail`, a
+substring search over the note a member wrote beside an interest of theirs. It is its own
+`EXISTS`, **narrowed to the ticked interests when there are any**, so Postcards plus
+"Gippsland" means one interest row that is both rather than a member who collects postcards
+and wrote Gippsland against something else. It is deliberately not folded into the per-interest
+tests, where `interestmatch=all` would turn it into "every chosen interest mentions Gippsland".
+It is one substring, not split into words as `q` is, because these are short phrases and
+"beer bottle" should not match a note saying beer in one place and bottle in another. Any-of is one `EXISTS` with an `IN` list rather than a join,
 so a member in three chosen groups still yields one row. A bare `group=5` is still accepted so older links keep working, and ids of deleted groups are
 dropped.
 
@@ -522,6 +529,13 @@ nothing.
 Adding a filter to `MemberQuery` therefore means adding a box here too, or the
 page quietly stops being a summary of the filters.
 
+**One filter is exempt, and only one:** `interestdetail`, the free-text search
+over the note beside an interest. Every other filter is a closed set of
+choices, so it yields a fixed list of lines to count; that one takes any string
+anybody might type, and the honest summary would be a count per distinct note —
+a few hundred lines of one, which is a dump of the data rather than a summary of
+the filters. A filter added later still needs a box unless it is free text too.
+
 ## Two people editing at once
 
 The member form posts every field, so saving it used to write every column —
@@ -554,6 +568,13 @@ than the submitted set replacing it. Otherwise a group added by somebody else
 is removed again by a form that never knew about it. `saveGroups()` and
 `MemberTags::save()` both take the loaded set and fall back to replacement when
 it is null, which is right for a caller with no form behind it.
+
+**The free-text note beside an interest needs the same treatment, and it is
+easy to miss** because it rides on a ticked list rather than being a column of
+its own. A note is written only where *this* editor moved it, judged against
+`Baseline::postedDetails()`; without that, protecting the ticks and not the
+words beside them would leave the original bug intact for the one field most
+likely to hold a long sentence somebody just typed.
 
 **A missing baseline means "write everything", never "nothing changed".** A
 form rendered before this existed, or a request made by hand, must still save;
@@ -591,6 +612,46 @@ nothing else; `tags.php?kind=…` is the one maintenance page for them.
 Groups are deliberately **not** handled by MemberTags. They look identical but
 carry `Grants_Login` and the self-lockout guards, so they keep their own page
 where that logic is visible.
+
+### The note beside an interest
+
+`esa_member_interest.Detail` is a free-text note on the **link row** — this
+member's words about this interest, "Postcards: Gippsland", not a property of
+Postcards. It is a per-kind flag (`detail` in `MemberTags::kinds()`), set for
+interests and null for skills, so a third list can have one or not.
+
+It exists because the society's Access register proves the alternative does not
+work: 360 distinct "interests" across 284 members, **311 of them held by
+exactly one person**. That was free text with a lookup table wrapped round it,
+and the tick-box list it implies would be unusable. A parent/child taxonomy was
+the other candidate and is worse, because the 360 strings run along six axes at
+once — format (Postcards), subject (Royalty), brand (Cadbury), place
+(Wangaratta), period (1950s), person (Norman Lindsay). A tree holds one axis; a
+free-text qualifier holds all six. So **keep the curated interest list coarse**
+and let the note carry the detail.
+
+Four things about it that are load-bearing:
+
+1. **The note is searched**, through `interestdetail` — see **Choosing who**.
+   After the import, "Cadbury" and "Wangaratta" live only in that column, so a
+   field that could not be searched would be decorative and the question the
+   membership secretary actually gets, who collects X, would have no answer.
+2. **One note per member per interest**, which keeps the existing primary key.
+   Somebody with two things to say writes "Gippsland, 1900–1990".
+3. **Notes merge as deltas, like the ticks** — see **Two people editing at
+   once**. `Baseline::hidden()` carries them and `Baseline::postedDetails()`
+   reads them back; presence is judged on the *ids* baseline, because a member
+   with ticks and no notes posts no note fields at all.
+4. The note is shown in brackets after the name wherever a member's interests
+   are listed — `MemberTags::label()`. The note is the point of the entry as
+   often as the bucket is.
+
+**One trap, and it cost real time here.** `member.php` saves inside a
+`Database::transaction(function () use (…))` with an explicit capture list.
+Reading an uncaptured variable as `$x[$k] ?? []` raises **no notice**, so
+`ErrorHandler` has nothing to promote: the save succeeded and silently stopped
+writing the notes. Anything new the save needs must go in that `use` list, and
+a `??` on it will not tell you when it did not.
 
 Member category is single-select on the member row (`Category_ID`), with a
 foreign key that would `SET NULL` on delete — which is why the page refuses to
