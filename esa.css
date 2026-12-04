@@ -549,21 +549,26 @@ pre.addresses {
 }
 .tag-list li { margin: 0; }
 
-/* The same, where each tick carries a free-text note beside it. The columns
-   are wider because a note needs room to read, and the note sits under its
-   own label rather than next to it so that the tick boxes still line up in a
-   scannable column. Indented to the text of the label above, which is what
-   shows that the two belong together without a box round them. */
+/* The same, where each tick carries a free-text note beside it. The note sits
+   under its own label rather than next to it, so the tick boxes still line up
+   in a column you can scan, and is indented to the label's text, which is what
+   shows the two belong together without a box round them.
+
+   Kept deliberately small. Most of these boxes are empty on most records, so
+   they are a secondary thing on the form and should not out-weigh the interest
+   names they belong to. Smaller type and tight padding also keep the whole
+   block near the height it was before the boxes existed. */
 .tag-list-detailed {
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-  gap: 0.5rem 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.3rem 1rem;
 }
 .tag-list-detailed .tag-detail {
   display: block;
   width: calc(100% - 1.4rem);
-  margin: 0.1rem 0 0 1.4rem;
-  padding: 0.15rem 0.35rem;
-  font-size: 0.9rem;
+  margin: 0 0 0 1.4rem;
+  padding: 0.05rem 0.3rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
 }
 
 /* "Last amended by David on 5 Aug 2026 at 7:21pm" — the Access form shows

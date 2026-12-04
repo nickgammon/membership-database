@@ -1424,11 +1424,14 @@ Page::top($isNew ? 'Add a member' : $title, '');
                 <?php // Always shown, not revealed by the tick: this has to work
                       // with no JavaScript, and a field that appears only once
                       // the box is ticked needs script to appear. ?>
+                <?php // No placeholder.  The word "Details" repeated down every box
+                      // on the list was clutter, and the hint above the list
+                      // already says what these are for.  aria-label stays: it
+                      // names the box for a screen reader without showing. ?>
                 <input type="text" class="tag-detail"
                        name="<?= he($k['many']) ?>_detail[<?= $tagId ?>]"
                        maxlength="255"
                        aria-label="<?= he($k['detail'] . ' for ' . $t['Name']) ?>"
-                       placeholder="<?= he($k['detail']) ?>"
                        value="<?= he((string) ($memberTagDetails[$kind][$tagId] ?? '')) ?>">
               <?php endif; ?>
             </li>
