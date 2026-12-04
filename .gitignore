@@ -5,3 +5,9 @@ include/local-paths.php
 # Editor and OS litter
 *~
 .DS_Store
+
+# The real register, imported from Access, is member PII and belongs nowhere
+# near the web root or the repository.  It lives in /var/www/import/.
+*.accdb
+*.mdb
+*.csv
