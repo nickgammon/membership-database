@@ -336,15 +336,22 @@ legend { font-weight: 600; padding: 0 0.4rem; }
   font-weight: 400;
 }
 
+/* The filter ticks: a grid of equal columns, not a wrapping flex.
+   As a flex row each tick was only as wide as its own label, so the 60
+   interests packed left to right and started at 52 different offsets --
+   nothing lined up under anything, and finding a name in it by eye meant
+   reading every entry. Equal columns give it the same scannable shape the
+   member form's list has. Same 12rem as .tag-list, so the two pages agree. */
 .group-ticks {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
   gap: 0.2rem 1.25rem;
   clear: both;
 }
+.group-ticks li { margin: 0; }
 .group-ticks label { font-weight: 400; margin: 0; white-space: nowrap; }
 
 .visually-hidden {

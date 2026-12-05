@@ -73,7 +73,7 @@ grep -icE "php (warning|notice|fatal)" /var/log/apache2/error.log
 ```
 
 **Editing `esa.css` means bumping the `?v=` on the `<link>` in `Page::top()`.** It is a plain
-query-string cache-buster, currently `v=21`. Forget it and the change is invisible to anybody
+query-string cache-buster, currently `v=22`. Forget it and the change is invisible to anybody
 whose browser already has the file, including the person who asked for it, which looks exactly
 like the edit not working.
 
@@ -107,7 +107,7 @@ of 2105-02-02 is imported exactly as it stands and reported, because only a pers
 that was 2005 or 2015. Everything uncertain goes in the review list the script prints rather than
 into the data.
 
-Six things it decides that are not obvious from the code:
+Seven things it decides that are not obvious from the code:
 
 1. **Member ids are preserved from Access.** Their register has no separate member number, so the
    id *is* the member number as far as the committee is concerned, and keeping it means an
@@ -125,10 +125,21 @@ Six things it decides that are not obvious from the code:
    than asking for no lower-case letter at all: `McROBERT` has one and is plainly still shouting.
    `Mc` and `O'` take the inner capital; **`Mac` does not**, because MacKay and Mackenzie are both
    ordinary, so it is reported instead of guessed.
-5. **Contact values are checked by `Contacts::clean()` but never rejected.** A bad value already
+5. **Interest notes are de-shouted too, by `readableNote()`.** Most of them
+   arrive in capitals, and the note is shown in brackets after the interest
+   wherever interests are listed, so shouting spreads across the whole
+   application. Three things it has to get right, all found in their data:
+   genuine initialisms are kept from a list (`NOTE_AS_IS`) because "Afl",
+   "Fc" and "Racv" are worse than the shouting; the list is explicit rather
+   than a rule like "keep short words", which would also keep DO, NOT and
+   PRE; and `MB_CASE_TITLE` treats a digit as a word boundary, so "1950S"
+   comes back "1950S" unless the letter after a digit is forced down. A note
+   a member typed in lower case is left alone, exactly as a deliberately
+   cased name is.
+6. **Contact values are checked by `Contacts::clean()` but never rejected.** A bad value already
    in their register is a thing to report and fix, not a reason to drop a member's only phone
    number.
-6. **The Administrator group is created by the importer.** Nothing in the Access data grants any
+7. **The Administrator group is created by the importer.** Nothing in the Access data grants any
    access at all — it had a `User` table and no permission model — so without this the imported
    database has no way to log in.
 

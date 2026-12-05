@@ -155,6 +155,20 @@ function tidy(?string $s): string
 const PARTICLES = ['OF', 'THE', 'AND', 'FOR', 'IN', 'ON', 'AT', 'TO', 'A', 'AN'];
 
 /**
+ * Initialisms that survive the title-casing of an interest note.
+ *
+ * Every one of these is in their data: title-cased they would come out "Afl",
+ * "Fc", "Racv", which is worse than the shouting it is meant to cure.  The
+ * list is deliberately explicit rather than a rule like "keep short words",
+ * which would also keep DO, NOT and PRE.  A few obvious siblings of the ones
+ * present are included, since the only thing an entry here can do is stop a
+ * word being re-cased.
+ */
+const NOTE_AS_IS = ['AFL', 'VFL', 'NRL', 'AFC', 'FC', 'CC', 'GC', 'IRO', 'ACF', 'RACV',
+                    'RSL', 'CWA', 'POW', 'RAAF', 'RAN', 'AIF', 'ANZAC', 'GPO', 'PO', 'TV', 'ABC',
+                    'LGBT', 'LGBTQ', 'LGBTQI', 'LGBTQI+', 'WWI', 'WWII', 'WW1', 'WW2', 'MCG'];
+
+/**
  * Title-case a shouted name.
  *
  * Done word by word rather than on the whole string, because the two name
@@ -164,7 +178,7 @@ const PARTICLES = ['OF', 'THE', 'AND', 'FOR', 'IN', 'ON', 'AT', 'TO', 'A', 'AN']
  * word already in mixed case was typed deliberately and is never touched, so
  * the thirty-odd recent entries keep exactly what somebody typed.
  */
-function properName(string $s): string
+function properName(string $s, array $alsoKeep = []): string
 {
     $s = tidy($s);
     if ($s === '') {
@@ -180,7 +194,13 @@ function properName(string $s): string
         }
         $wordIndex++;
 
-        if (in_array(mb_strtoupper($w), NAME_AS_IS, true)) {
+        // The keep test ignores punctuation round the word, or "LGBTQI+," and
+        // "AFL." would miss a list holding LGBTQI+ and AFL.  It strips
+        // punctuation ONLY -- stripping every non-letter took the digit off
+        // WW1 and WW2, which then title-cased to "Ww1".
+        $bare = mb_strtoupper(preg_replace('/^[^\p{L}\p{N}+]+|[^\p{L}\p{N}+]+$/u', '', $w) ?: $w);
+        $keep = array_merge(NAME_AS_IS, $alsoKeep);
+        if (in_array(mb_strtoupper($w), $keep, true) || in_array($bare, $keep, true)) {
             $out[] = mb_strtoupper($w);
             continue;
         }
@@ -208,6 +228,31 @@ function properName(string $s): string
         $out[] = $t;
     }
     return implode('', $out);
+}
+
+/**
+ * An interest note, de-shouted.
+ *
+ * The same word-by-word rule the names get, plus the note initialisms and one
+ * repair: MB_CASE_TITLE treats a digit as a word boundary, so "1950S" comes
+ * back "1950S" and "30'S" comes back "30'S" -- the letter after a digit is
+ * taken for the start of a new word and capitalised. In a note those are
+ * decades, and they want a small s.
+ *
+ * A note a member typed in lower case is left alone, exactly as a
+ * deliberately cased name is: "germany weimer period" is how they wrote it,
+ * and only shouting is being cured here.
+ */
+function readableNote(string $s): string
+{
+    $out = properName($s, NOTE_AS_IS);
+
+    // A single capital straight after a digit, not part of a run of capitals:
+    // 1950S and 30'S are decades, but 1ST AIF must keep its AIF.
+    return (string) preg_replace_callback(
+        '/(\d[\x27\x{2019}]?)(\p{Lu})(?!\p{Lu})/u',
+        fn(array $m): string => $m[1] . mb_strtolower($m[2]),
+        $out);
 }
 
 /** Does this name look like an organisation? */
@@ -724,7 +769,11 @@ Database::transaction(function () use (
             // Flagged rows carry no interest; their words are kept against the
             // catch-all so nothing is lost and they can be found and fixed.
             $name = $hit['interest'] !== '' ? $hit['interest'] : 'General ephemera';
-            $note = $hit['interest'] !== '' ? $hit['note'] : $original;
+            // readableNote() on BOTH branches, not just the fallback. The
+            // mapped notes were de-shouted by map_interests.php already, so it
+            // is a no-op on them -- but keeping the rule in one place means a
+            // hand-edited map row cannot slip a shouted note past it.
+            $note = readableNote($hit['interest'] !== '' ? $hit['note'] : $original);
             if (!isset($interestId[mb_strtolower($name)])) {
                 continue;                       // "skip: not an interest"
             }
