@@ -341,13 +341,22 @@ legend { font-weight: 600; padding: 0 0.4rem; }
    interests packed left to right and started at 52 different offsets --
    nothing lined up under anything, and finding a name in it by eye meant
    reading every entry. Equal columns give it the same scannable shape the
-   member form's list has. Same 12rem as .tag-list, so the two pages agree. */
+   member form's list has.
+
+   10rem, not the 12rem .tag-list uses, because this page has the full width
+   of the `wide` frame to play with: 10rem fits six columns where 12rem fit
+   five, which closes up the gaps and -- the point -- brings 60 interests
+   down to ten rows so the block no longer needs to scroll. It is a floor,
+   not the real width: the columns are 1fr and come out near 11rem. It cannot
+   go lower, because the longest label here ("Health and medicine", 159px
+   with its box) would then be wider than the column it has to sit in, and
+   these labels do not wrap. */
 .group-ticks {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
   gap: 0.2rem 1.25rem;
   clear: both;
 }
@@ -676,9 +685,16 @@ pre.addresses {
 .payment-form { margin-top: 1.25rem; border-top: 1px solid var(--line); padding-top: 1rem; }
 
 /* Three tick-box blocks stack, so keep them tight and let a long list of
-   interests wrap into columns rather than run down the page. */
+   interests wrap into columns rather than run down the page.
+
+   NO max-height and no overflow here, deliberately. There was a cap of 11rem
+   with overflow-y: auto, and it cut the interests off mid-way behind a
+   scroll bar: half the list hidden inside a scrolling box on a page whose
+   whole job is picking from that list, with nothing to say the rest was
+   there. A filter you cannot see is a filter nobody uses. The columns are
+   what keep the block short -- 60 interests come to ten rows at six columns
+   -- so let it be as tall as it needs and grow if the society adds more. */
 .filter-groups + .filter-groups { margin-top: 0.6rem; }
-.filter-groups .group-ticks { max-height: 11rem; overflow-y: auto; }
 
 /* Radio buttons want the same treatment as the tick boxes. */
 label input[type="radio"] { margin-right: 0.4rem; }

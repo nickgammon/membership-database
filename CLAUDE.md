@@ -73,7 +73,7 @@ grep -icE "php (warning|notice|fatal)" /var/log/apache2/error.log
 ```
 
 **Editing `esa.css` means bumping the `?v=` on the `<link>` in `Page::top()`.** It is a plain
-query-string cache-buster, currently `v=22`. Forget it and the change is invisible to anybody
+query-string cache-buster, currently `v=25`. Forget it and the change is invisible to anybody
 whose browser already has the file, including the person who asked for it, which looks exactly
 like the edit not working.
 
