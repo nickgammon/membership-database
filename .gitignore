@@ -11,3 +11,9 @@ include/local-paths.php
 *.accdb
 *.mdb
 *.csv
+
+# Written by bin/stamp_version.php after each commit, so the page footer can
+# say which commit it is even where there is no .git to read.  Not committed:
+# stamping names the commit you have, and committing the stamp would make a
+# new commit the stamp does not name.
+include/version.php

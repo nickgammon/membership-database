@@ -12,6 +12,13 @@ Options -Indexes
 
 RedirectMatch 404 ^/(.*/)?(include|bin|schema|config-sample)/
 
+# The repository, if the tree was deployed with one.  `git clone` or a cPanel
+# Git deployment leaves .git in the document root, and it is fetchable file by
+# file: .git/config names the remote, and the history holds every version of
+# every file.  The page footer reads these to say which commit it is running
+# (Page::codeVersion()), which is a reason to be sure the web cannot.
+RedirectMatch 404 ^/(.*/)?\.git(/|$)
+
 <IfModule mod_headers.c>
     Header always set X-Content-Type-Options "nosniff"
     Header always set X-Frame-Options "SAMEORIGIN"

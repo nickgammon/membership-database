@@ -13,6 +13,10 @@ class Page
 {
     private static bool $opened = false;
 
+    /** codeVersion()'s answer, including a cached "cannot tell". */
+    private static bool $versionRead = false;
+    private static ?array $version = null;
+
 
     /**
      * Open a page.  $title is the browser tab title and the main heading;
@@ -148,8 +152,140 @@ class Page
         // already a wrapping flex row, so this segment needs no stylesheet
         // change.
         echo ' · Designed by Nick Gammon and coded by Claude, 2026';
+
+        // Which code this is, for a bug report that has to name a version.
+        // Nothing is printed when neither source can say, rather than a date
+        // that might be wrong: a footer nobody can trust is worse than a
+        // footer that admits it does not know.
+        $v = self::codeVersion();
+        if ($v !== null) {
+            echo ' · Code last updated ', he(showDate($v['date'])),
+                 ' with commit ', he($v['commit']);
+            if (!empty($v['local'])) {
+                echo ' plus uncommitted changes';
+            }
+        }
         echo '</div>', "\n";
         echo "</footer>\n";
         echo "</body>\n</html>\n";
+    }
+
+    /**
+     * Which code this copy is: the short commit id and the date, or null when
+     * neither source can say.
+     *
+     * Deliberately NOT `git log`: the live host is shared cPanel hosting with
+     * no shell, where exec() is normally disabled, and a version line that
+     * worked here and not there would be worse than none.  So both sources
+     * are plain file reads.
+     *
+     * There are two of them because the two ways this gets deployed each
+     * leave exactly one behind:
+     *
+     *   - `.git` itself, read as files.  This development machine and a
+     *     cPanel Git deployment both have it.  It cannot go stale, so it
+     *     decides the commit id.
+     *   - `include/version.php`, written by bin/stamp_version.php from its
+     *     post-commit hook.  This is the only thing that survives an upload
+     *     of the files alone, which leaves no .git behind at all.
+     *
+     * Where both exist they are combined rather than ranked, and that is the
+     * point of the pairing: .git gives the id, and the stamp -- but only if
+     * it names that same commit -- gives the real commit date, which .git
+     * cannot without decompressing an object that may be inside a pack.  A
+     * stamp naming any other commit is stale and ignored, so a forgotten
+     * hook cannot put a wrong date in the footer.
+     *
+     * The fallback date is the modification time of the ref, which is when
+     * that commit arrived in this copy of the tree.  On a deployment that is
+     * the deployment date, which is what "code last updated" means to
+     * somebody reading the footer anyway.
+     */
+    public static function codeVersion(): ?array
+    {
+        if (self::$versionRead) {
+            return self::$version;
+        }
+        self::$versionRead = true;
+
+        $root  = dirname(__DIR__);
+        $git   = self::gitVersion($root);
+        $stamp = self::stampVersion($root);
+
+        if ($git === null) {
+            return self::$version = $stamp;
+        }
+        if ($stamp !== null && $stamp['commit'] === $git['commit']) {
+            return self::$version = $stamp;
+        }
+        return self::$version = $git;
+    }
+
+
+    /** The generated stamp, or null if it is absent or does not parse. */
+    private static function stampVersion(string $root): ?array
+    {
+        $file = $root . '/include/version.php';
+        if (!is_readable($file)) {
+            return null;
+        }
+
+        // A generated file is not a trusted one: it is read for two strings
+        // and a flag, and anything else in it is ignored.
+        $v = require $file;
+        if (!is_array($v) || !preg_match('/^[0-9a-f]{7,40}$/', (string) ($v['commit'] ?? ''))
+            || !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($v['date'] ?? ''))) {
+            return null;
+        }
+        return ['commit' => (string) $v['commit'], 'date' => (string) $v['date'],
+                'local'  => !empty($v['local'])];
+    }
+
+
+    /** What .git says, read as plain files, or null if there is no .git. */
+    private static function gitVersion(string $root): ?array
+    {
+        $dir  = $root . '/.git';
+        $head = $dir . '/HEAD';
+        if (!is_readable($head)) {
+            return null;
+        }
+
+        $ref = trim((string) file_get_contents($head));
+        if (!str_starts_with($ref, 'ref: ')) {
+            // A detached HEAD holds the commit id itself.
+            return self::shaAnd($ref, $head);
+        }
+
+        $path = substr($ref, 5);
+        $loose = $dir . '/' . $path;
+        if (is_readable($loose)) {
+            return self::shaAnd(trim((string) file_get_contents($loose)), $loose);
+        }
+
+        // `git gc` moves the loose refs into one file, so a tree that has
+        // ever been packed -- which a clone has -- has no refs/heads/master.
+        $packed = $dir . '/packed-refs';
+        if (!is_readable($packed)) {
+            return null;
+        }
+        foreach (explode("\n", (string) file_get_contents($packed)) as $line) {
+            if (str_ends_with(trim($line), ' ' . $path)) {
+                return self::shaAnd(strtok(trim($line), ' '), $packed);
+            }
+        }
+        return null;
+    }
+
+
+    /** A commit id and the date of the file that supplied it, checked. */
+    private static function shaAnd(string $sha, string $from): ?array
+    {
+        if (!preg_match('/^[0-9a-f]{40}$/', $sha)) {
+            return null;
+        }
+        $when = filemtime($from);
+        return ['commit' => substr($sha, 0, 7),
+                'date'   => date('Y-m-d', $when === false ? time() : $when)];
     }
 }

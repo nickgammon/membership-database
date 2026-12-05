@@ -608,6 +608,7 @@ include/             bootstrap, Database, Auth, ErrorHandler, Page, utils,
                      geometry), EmailList (de-duplicating and batching)
 schema/              the SQL, with {PREFIX} placeholders
 bin/                 command-line tools: install_schema, make_admin, demo_data,
+                     stamp_version (what the footer's version line reads),
                      map_interests (migration: proposes how the old Access
                      interests map onto a short list plus a note),
                      import_access (migration: loads the Access register,
@@ -622,6 +623,21 @@ constants, and restores the login from the cookie.
 
 `he()` in `include/utils.php` is the HTML-escape shorthand. Everything from a
 member or the database goes through it on the way out.
+
+## Which version is running
+
+The footer of every page ends with the date the code was last updated and the
+commit it came from:
+
+> Designed by Nick Gammon and coded by Claude, 2026 · Code last updated
+> 5 Dec 2026 with commit 9824258
+
+That is there so a bug report can say which code it was about, and so you can
+tell at a glance whether an upload actually landed. It reads `.git` where the
+tree has one, and otherwise `include/version.php`, which
+`bin/stamp_version.php` writes; if neither can say, the line is simply absent
+rather than guessed at. "Plus uncommitted changes" means the files were not
+exactly that commit when they were stamped.
 
 ## Installing
 

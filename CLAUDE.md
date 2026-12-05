@@ -85,6 +85,8 @@ php bin/make_admin.php <given> <family> <username> [email]
 php bin/make_admin.php --member=12 <username>     # a login for an existing member
 php bin/demo_data.php          # seven invented members, refuses if >5 already exist
 php bin/demo_data.php --force  # add them anyway
+php bin/stamp_version.php      # write include/version.php for the footer's version line
+php bin/stamp_version.php --hook   # ...and re-stamp after every commit
 php bin/map_interests.php      # propose how the Access interests map; writes a review CSV
 php bin/import_access.php --wipe --admin=<username>   # load the Access register
 ```
@@ -495,6 +497,41 @@ altered used to bump the stamp and claim an amendment that never happened.
 
 The stamps say only who touched the row last. **The full field-by-field history
 is a separate thing** — see **The change history** below.
+
+## Which code is running
+
+The footer ends with `Code last updated <date> with commit <id>`, from
+`Page::codeVersion()`. It exists so a bug report can name a version and so an
+upload that did not land is visible.
+
+**It must never print a date it is not sure of.** A footer that is sometimes
+wrong makes every report quoting it misleading, so when neither source can
+answer, the line is omitted entirely.
+
+`git log` is not one of the sources, and cannot be: the live host has no shell
+and `exec()` is normally disabled on shared hosting. Both sources are plain
+file reads, and there are two because the two ways this is deployed each leave
+exactly one behind:
+
+- **`.git`, read as files** — `HEAD`, then the loose ref, then `packed-refs`
+  for a tree that has been through `git gc`. Present on this machine and on a
+  cPanel Git deployment. It cannot go stale, so **it decides the commit id**.
+- **`include/version.php`**, written by `bin/stamp_version.php` from its
+  post-commit hook, and **git-ignored**: stamping names the commit you have,
+  so committing the stamp would make a commit the stamp does not name. It is
+  the only thing that survives an upload of the files alone.
+
+Where both exist they are **combined, not ranked**, which is the point of the
+pairing: `.git` gives the id, and the stamp gives the true commit date — but
+only if it names that same commit. The fallback date is the ref's mtime, which
+is when the commit arrived in that copy of the tree. A stale stamp is
+therefore ignored rather than believed, so a forgotten hook cannot put a wrong
+date in a footer.
+
+**`.htaccess` denies `.git` over HTTP**, added with this: the footer reading
+those files is a reason to be certain the web cannot. Before that rule
+`/esa/.git/config` returned 200 on the development box, which is the remote
+URL and, file by file, every version of every file.
 
 ## Appearance
 

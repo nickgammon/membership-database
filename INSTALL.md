@@ -300,6 +300,18 @@ preference:
 4. If the stylesheet changed, the `?v=` number on its `<link>` changed with it
    in the same commit, so browsers pick it up without anybody clearing a
    cache.
+5. Check the footer of any page. It ends with the date and commit the code
+   came from, so if it still names the old one, the upload did not land.
+
+**If you deploy by uploading files rather than by git**, run
+`php bin/stamp_version.php` on the machine you upload from, before uploading,
+and include `include/version.php` in what you upload — it is the only thing
+that can tell the footer which commit it is, since an upload leaves no `.git`
+behind. `php bin/stamp_version.php --hook` installs a post-commit hook so you
+cannot forget. A stamp naming any other commit than the one deployed is
+ignored rather than believed, so the footer will not lie to you; it just falls
+back to the date the files arrived. Deploying with cPanel's Git Version
+Control needs none of this, because `.git` goes with it.
 
 No downtime step is needed — there are no migrations that rewrite data, and
 the schema files are written so that applying them twice is harmless.
