@@ -203,7 +203,7 @@ Page::top('Members', '', 'wide');
     </p>
 
     <p class="filter-go">
-      <button type="submit">Search</button>
+      <button type="submit" class="primary">Search</button>
       <?php if ($query !== '' || $groupIds || $status !== 'current' || $noEmailOnly || $extra): ?>
         <a class="clear" href="members.php">Clear</a>
       <?php endif; ?>
