@@ -246,6 +246,25 @@ printf("Read from %s:\n  %d members, %d group links, %d interest links, %d skill
        $opt['csv'], count($members), count($mGroups), count($mInterests), count($mSkills));
 printf("  %d interest mappings from %s\n\n", count($map), $opt['map']);
 
+// Access enforced no referential integrity -- the relationship it does declare
+// says so in as many words -- so a deleted member leaves its links behind.
+// Found and reported here rather than left to INSERT IGNORE, which suppresses
+// a foreign-key failure as a warning and would drop them without a word.
+$realMember = [];
+foreach ($members as $m) {
+    $realMember[(int) $m['ID']] = true;
+}
+foreach ([['MemberGroups', $mGroups, 'MemberID', 'GroupName'],
+          ['MemberInterests', $mInterests, 'ID', 'Interest'],
+          ['MemberSkills', $mSkills, 'ID', 'Skills']] as [$what, $rows, $key, $value]) {
+    foreach ($rows as $r) {
+        if (!isset($realMember[(int) $r[$key]])) {
+            flag('orphans', sprintf('%s has "%s" against member %d, who is not in the Members '
+                . 'table at all. Skipped.', $what, tidy($r[$value]), (int) $r[$key]));
+        }
+    }
+}
+
 
 // ---------------------------------------------------------------------------
 // Wipe
@@ -306,8 +325,12 @@ foreach ($groups as $g) {
         'Name' => $name, 'Sort_Order' => $order += 10,
     ]);
 }
-// The website flag is a group here rather than a column: it is a list you post
-// to, which is what a group is for.
+$fromAccess = count($groupId);
+
+// Two groups this importer invents, and they must be reported as such rather
+// than counted in with the society's own: the website flag is a column in
+// Access and belongs here as a group, being a list you post to; and nothing in
+// their data grants any access at all.
 foreach (['Subscribed to website' => null, ADMIN_GROUP => 'admin'] as $name => $kind) {
     if (isset($groupId[mb_strtolower($name)])) {
         continue;
@@ -324,7 +347,8 @@ foreach (['Subscribed to website' => null, ADMIN_GROUP => 'admin'] as $name => $
         'Sort_Order'            => $kind === 'admin' ? 0 : ($order += 10),
     ]);
 }
-printf("  %-22s %d  (including %s)\n", 'groups', count($groupId), ADMIN_GROUP);
+printf("  %-22s %d from Access, plus %d added here (%s, Subscribed to website)\n",
+       'groups', $fromAccess, count($groupId) - $fromAccess, ADMIN_GROUP);
 
 // Interests: whatever the reviewed map proposes, alphabetically.
 $interestNames = array_values(array_unique(array_filter(
@@ -336,15 +360,58 @@ foreach ($interestNames as $name) {
 }
 printf("  %-22s %d\n", 'interests', count($interestId));
 
-// Skills: the distinct values actually held, case folded together -- Access
-// has both "WILL ANSWER QUERIES" and "will answer queries".
-$skillId = [];
+// Skills.  Three things to get right here, each of which went wrong first.
+//
+//   - Case variants fold together: Access holds both "WILL ANSWER QUERIES"
+//     (25 members) and "will answer queries" (1).  The name kept is the most
+//     used variant, not whichever happened to come first in the file -- that
+//     put the scruffy one-off in the Setup list and left it lower case.
+//   - A skill is created only if a REAL member holds it.  "Mountain biking"
+//     was held by one member who no longer exists, so importing it gave an
+//     entry nobody held and nobody asked for.
+//   - The Skills reference table is not the source.  It carries entries no
+//     member holds, which is where "Thai boxing" came from; what members
+//     actually hold is the only honest list.  Unused entries are reported.
+$variants = [];
 foreach ($mSkills as $r) {
-    $name = properName(tidy($r['Skills']));
-    if ($name === '' || isset($skillId[mb_strtolower($name)])) {
+    $raw = tidy($r['Skills']);
+    if ($raw === '' || !isset($realMember[(int) $r['ID']])) {
         continue;
     }
-    $skillId[mb_strtolower($name)] = Database::insert(SKILL_TABLE, ['Name' => $name]);
+    $variants[mb_strtolower($raw)][$raw] = ($variants[mb_strtolower($raw)][$raw] ?? 0) + 1;
+}
+$skillId = [];
+$skillName = [];
+foreach ($variants as $key => $forms) {
+    arsort($forms);
+    $skillName[$key] = properName((string) array_key_first($forms));
+    $skillId[$key] = Database::insert(SKILL_TABLE, ['Name' => $skillName[$key]]);
+    if (count($forms) > 1) {
+        flag('skills', sprintf('"%s" was also spelled %s; folded into one.',
+            $skillName[$key],
+            implode(', ', array_map(fn(string $f): string => '"' . $f . '"',
+                                    array_slice(array_keys($forms), 1)))));
+    }
+}
+// Near-duplicates by wording rather than case, which only a person can merge:
+// "will exchange or deal" and "Will Deal/Exchange" are plainly the same offer.
+$words = static fn(string $s): array => array_unique(preg_split('/[^a-z]+/', mb_strtolower($s), -1, PREG_SPLIT_NO_EMPTY) ?: []);
+$keys = array_keys($skillId);
+foreach ($keys as $i => $a) {
+    foreach (array_slice($keys, $i + 1) as $b) {
+        $shared = array_intersect($words($a), $words($b));
+        if (count($shared) >= 2) {
+            flag('skills', sprintf('"%s" and "%s" look like the same skill worded twice. '
+                . 'Imported separately; merge them on the Setup page if they are.',
+                $skillName[$a], $skillName[$b]));
+        }
+    }
+}
+foreach (table('Skills') as $r) {
+    if (tidy($r['Skill']) !== '' && !isset($skillId[mb_strtolower(tidy($r['Skill']))])) {
+        flag('skills', sprintf('"%s" is in their Skills list but no member holds it; '
+            . 'not imported.', properName(tidy($r['Skill']))));
+    }
 }
 printf("  %-22s %d\n", 'skills', count($skillId));
 
@@ -767,6 +834,8 @@ if ($opt['admin'] !== null) {
 // What needs a person
 // ---------------------------------------------------------------------------
 $titles = ['members' => 'Member rows', 'dates' => 'Dates that cannot be right',
+           'orphans' => 'Links to members who no longer exist',
+           'skills' => 'Skills',
            'duplicates' => 'Possible duplicate people',
            'names' => 'Names where the capitals are a guess',
            'left' => 'Leaving dates, which Access did not record',
