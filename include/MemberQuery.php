@@ -295,6 +295,35 @@ class MemberQuery
 
 
     /**
+     * The ORDER BY that puts members in the order a person reads them: by
+     * name, as the name is actually shown.
+     *
+     * It cannot be `Family_Name, Given_Name`, which is what every page used
+     * to say.  An institutional member has no personal name at all -- their
+     * name lives in `Organisation` -- so all fourteen of them tied on an
+     * empty family name and came out in whatever order the engine felt like,
+     * which was primary-key order: the Narracan Historical Society of Gippsland
+     * ahead of the Beaumaris Philatelic Society.  Sorting on the name that is displayed
+     * puts each organisation under its own letter, among the surnames, which
+     * is where somebody looking for it will go.
+     *
+     * The leading test pushes a member with no name of any kind to the end.
+     * There is one in the imported register, and an empty sort key would
+     * otherwise park it at the top of the first page for ever.
+     *
+     * One definition, used by the list, the label printer and the email
+     * list, so the three cannot drift into disagreeing about the order the
+     * same selection comes out in.
+     */
+    public static function nameOrder(string $alias = 'm'): string
+    {
+        $name = "COALESCE(NULLIF(`$alias`.`Family_Name`, ''), `$alias`.`Organisation`, '')";
+
+        return "($name = ''), $name, `$alias`.`Given_Name`";
+    }
+
+
+    /**
      * Build the WHERE clause for the member table aliased as m, appending the
      * bound values to $params.
      *

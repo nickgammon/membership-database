@@ -44,7 +44,7 @@ $members = Database::fetchAll(
             ' . MemberQuery::salutationSubselect() . ' AS `Salutation`
        FROM `' . MEMBER_TABLE . '` m
       WHERE ' . $whereSql . '
-      ORDER BY m.`Family_Name`, m.`Given_Name`',
+      ORDER BY ' . MemberQuery::nameOrder(),
     $params
 );
 

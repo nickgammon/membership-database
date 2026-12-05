@@ -49,10 +49,13 @@ $pages  = max(1, (int) ceil($total / $pageSize));
 $page   = min($page, $pages);
 $offset = ($page - 1) * $pageSize;
 
+// MemberQuery::nameOrder() rather than `Family_Name`, `Given_Name`: an
+// institution has no personal name, so those two tie across every
+// organisation and leave them in primary-key order.  See the method.
 $orderBy = match ($sort) {
-    'joined' => 'm.`Date_Joined` DESC, m.`Family_Name`, m.`Given_Name`',
-    'left'   => 'm.`Date_Left` DESC, m.`Family_Name`, m.`Given_Name`',
-    default  => 'm.`Family_Name`, m.`Given_Name`',
+    'joined' => 'm.`Date_Joined` DESC, ' . MemberQuery::nameOrder(),
+    'left'   => 'm.`Date_Left` DESC, ' . MemberQuery::nameOrder(),
+    default  => MemberQuery::nameOrder(),
 };
 
 $members = Database::fetchAll(

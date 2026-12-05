@@ -464,6 +464,16 @@ one filter turns a link between pages into a wider selection than the wording pr
 is exactly how the email list's "print labels for those who missed out" came to print labels
 for everybody.
 
+**The order is `MemberQuery::nameOrder()`, and never `Family_Name, Given_Name`.** An
+institutional member has no personal name at all — theirs lives in `Organisation` — so those
+two columns tie across every organisation and leave them in primary-key order: the Royal
+Historical Society of Victoria came out ahead of the Beaumaris Philatelic Society, and the member list,
+the label sheet and the email list all did it. Sorting on the name actually displayed files
+each organisation under its own letter, among the surnames, which is where somebody looking
+for it will go. One definition, used by all three, for the same reason `where()` is one
+definition. It also pushes a member with no name of any kind to the end; there is one in the
+imported register, and an empty sort key otherwise parks it at the top of page one for ever.
+
 ## Who changed what
 
 `clientIp()` records the literal string `cli` when there is no remote address, which is to
