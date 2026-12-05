@@ -29,6 +29,10 @@
  *     history table is missing would be a self-inflicted outage; a missing
  *     history row is a lesser loss than a refused amendment.  So the write is
  *     wrapped, and failure is silent by design.
+ *
+ * One thing can switch it off: suspend(), from the command line only, for a
+ * bulk load that would otherwise write tens of thousands of entries nobody
+ * will ever read.  See there for why that is not a hole in the history.
  */
 
 class ChangeLog
@@ -70,6 +74,9 @@ class ChangeLog
 
     /** The watched tables, built once the table constants exist. */
     private static ?array $watched = null;
+
+    /** Whether recording is turned off for this run; see suspend(). */
+    private static bool $suspended = false;
 
 
     /**
@@ -137,7 +144,62 @@ class ChangeLog
     {
         // The history table is not itself watched, which is what stops this
         // recording its own writes for ever.
-        return isset(self::watched()[$table]);
+        return !self::$suspended && isset(self::watched()[$table]);
+    }
+
+
+    /**
+     * Turn recording off for the rest of this script.  For a bulk load, and
+     * for nothing else.
+     *
+     * bin/import_access.php --wipe empties the register and loads it again,
+     * which through the ordinary path wrote 50,875 history rows in one run --
+     * 26,439 inserts and 24,342 deletes.  Not one of them answers a question
+     * anybody has: "the importer loaded the register" is a single fact, the
+     * .accdb files are the record of what it loaded, and fifty thousand
+     * entries bury every real amendment made afterwards.  The caller says
+     * what the load did, once, in the event log.
+     *
+     * Two things make this safe to offer at all:
+     *
+     *   - It is refused anywhere but the command line.  If a web request
+     *     could switch the history off, the first thing worth doing with a
+     *     stolen editor's login would be to switch it off and then make the
+     *     change.  No page calls this, and none should.
+     *   - The suspension is itself recorded, by Auth::audit(), in the event
+     *     log -- the other log, which is deliberately not watched here, so
+     *     there is no recursion.  A gap in the history is then explained
+     *     rather than merely puzzling.
+     *
+     * Because watching() is what Database::update() and delete() consult
+     * before reading the old rows at all, this also makes a bulk load
+     * substantially faster.  That is a side effect, not the reason.
+     */
+    public static function suspend(string $why): void
+    {
+        if (PHP_SAPI !== 'cli') {
+            throw new RuntimeException(
+                'The change history can only be suspended from the command line.');
+        }
+        if (self::$suspended) {
+            return;
+        }
+        self::$suspended = true;
+        Auth::audit('change_log_suspended', $why);
+    }
+
+
+    /** Record changes again.  Pairs with suspend(). */
+    public static function resume(): void
+    {
+        self::$suspended = false;
+    }
+
+
+    /** Whether recording is off, for a caller that wants to say so. */
+    public static function suspended(): bool
+    {
+        return self::$suspended;
     }
 
 

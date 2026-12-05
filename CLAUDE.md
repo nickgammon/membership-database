@@ -107,7 +107,7 @@ of 2105-02-02 is imported exactly as it stands and reported, because only a pers
 that was 2005 or 2015. Everything uncertain goes in the review list the script prints rather than
 into the data.
 
-Seven things it decides that are not obvious from the code:
+Eight things it decides that are not obvious from the code:
 
 1. **Member ids are preserved from Access.** Their register has no separate member number, so the
    id *is* the member number as far as the committee is concerned, and keeping it means an
@@ -139,7 +139,11 @@ Seven things it decides that are not obvious from the code:
 6. **Contact values are checked by `Contacts::clean()` but never rejected.** A bad value already
    in their register is a thing to report and fix, not a reason to drop a member's only phone
    number.
-7. **The Administrator group is created by the importer.** Nothing in the Access data grants any
+7. **The row-by-row change history is off for the whole run**, not just for
+   the wipe — `ChangeLog::suspend()`, see rule 5 under **The change history**.
+   The inserts are as little use in it as the deletes, and one event-log entry
+   at the end says what was loaded.
+8. **The Administrator group is created by the importer.** Nothing in the Access data grants any
    access at all — it had a `User` table and no permission model — so without this the imported
    database has no way to log in.
 
@@ -622,6 +626,22 @@ have gone wrong:
 4. **It never throws.** A register that cannot save a member because the
    history table is missing would be a self-inflicted outage, so the write is
    wrapped and failure is silent by design.
+5. **`suspend()` turns it off for a bulk load, and only from the command
+   line.** `import_access.php --wipe` wrote **50,875 entries in one run** —
+   26,439 inserts and 24,342 deletes — and none of them answers a question
+   anybody has: "the importer loaded the register" is one fact, the `.accdb`
+   files are the record of what it loaded, and fifty thousand rows bury every
+   real amendment that follows. Three things hold it together, and a second
+   caller must keep all three. It is **refused outside `PHP_SAPI === 'cli'`**,
+   because if a web request could switch the history off, the first thing
+   worth doing with a stolen editor's login would be to switch it off and then
+   make the change — **do not add a page that calls it.** The suspension is
+   **recorded in the event log** by `Auth::audit()`, which is not a watched
+   table, so a gap in the history is explained rather than merely puzzling.
+   And the caller **writes one entry of its own** saying what the load did.
+   Suspending also skips the read-the-old-row `SELECT`s in `update()` and
+   `delete()`, which makes a bulk load much faster; that is a side effect, not
+   the reason.
 
 `ChangeLog::cascades()` has to be kept in step with the foreign keys in
 `schema/`. A cascade that is not listed is a silent hole in the history, and

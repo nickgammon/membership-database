@@ -429,7 +429,7 @@ by whether it was an addition, an amendment or a removal. Clicking a name
 narrows the list to that person's changes; clicking *only* beside a member
 narrows it to everything that happened to them.
 
-Three things worth knowing:
+Four things worth knowing:
 
 - **A deleted member's history survives**, including the contact details that
   went with them. That is deliberate — the question "what was their address
@@ -441,6 +441,14 @@ Three things worth knowing:
   it was changed to or from.
 - **Logging in is not an amendment.** Logins and failed attempts are not in
   this list; they would swamp it. They are recorded separately.
+- **Loading the register from the Access files leaves one entry, not fifty
+  thousand.** `bin/import_access.php` empties the register and loads it again,
+  which recorded row by row came to 50,875 entries in a single run and buried
+  every real amendment after it. So the importer turns the row-by-row history
+  off for its run and writes one entry saying what it loaded; the `.accdb`
+  files are the record of where that came from. Only a command-line script can
+  do that, and the suspension is itself recorded, so the gap is explained
+  rather than puzzling.
 
 A change made directly in the database, in phpMyAdmin or at a SQL prompt,
 leaves no entry here. That is a reason not to do it to a live register.

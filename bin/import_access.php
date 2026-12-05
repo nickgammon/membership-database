@@ -114,6 +114,17 @@ if ($existing > 0 && !$opt['wipe']) {
        . "This script replaces rather than merges; nothing has been changed.\n");
 }
 
+// The row-by-row change history is turned off for the whole run, not just for
+// the wipe: the 26,439 inserts that follow are as little use in it as the
+// 24,342 deletes before them.  One entry at the end says what was loaded, and
+// ChangeLog::suspend() records the suspension itself, so the gap is explained
+// to whoever reads the history afterwards and wonders where the register came
+// from.  Unconditional because there is no other kind of run: without --wipe
+// this script only gets this far on an empty register, which is still a bulk
+// load of the same size.
+ChangeLog::suspend(sprintf('bin/import_access.php loading the Access register from %s',
+                           $opt['csv']));
+
 /** Read one exported table, or stop with a usable message. */
 function table(string $name): array
 {
@@ -336,8 +347,8 @@ foreach ([['MemberGroups', $mGroups, 'MemberID', 'GroupName'],
 // ---------------------------------------------------------------------------
 if ($opt['wipe']) {
     echo "Emptying the register:\n";
-    // Members first: the children go with them by foreign key, and
-    // Database::delete() records them in the change history on the way out.
+    // Members first: the children go with them by foreign key.  Nothing is
+    // written to the change history -- see ChangeLog::suspend() above.
     foreach ([MEMBER_TABLE => 'members', GROUP_TABLE => 'groups',
               INTEREST_TABLE => 'interests', SKILL_TABLE => 'skills',
               CATEGORY_TABLE => 'categories', PAYMENT_TABLE => 'payments'] as $t => $what) {
@@ -914,6 +925,24 @@ if ($opt['admin'] !== null) {
         echo str_repeat('-', 68), "\n";
     }
 }
+
+
+// ---------------------------------------------------------------------------
+// One entry for the whole load
+// ---------------------------------------------------------------------------
+// Recording ends here, so anything done to the register after this script --
+// including by the next person to press Save -- is in the history as usual.
+ChangeLog::resume();
+Auth::audit('register_imported', sprintf(
+    '%d members (%d organisations, %d marked as having left), %d contact details, '
+  . '%d group memberships, %d interests, %d skills, %d logins, from %s. The '
+  . 'individual rows are not in the change history: see ChangeLog::suspend().',
+    $count['members'], $count['orgs'], $count['left'], $count['contacts'],
+    $count['groups'], $count['interests'], $count['skills'], count($loginFor),
+    $opt['csv']));
+
+echo "\nThe change history holds no row-by-row entries for this load, by design;\n",
+     "the event log holds one entry saying what it loaded.\n";
 
 
 // ---------------------------------------------------------------------------
