@@ -71,6 +71,26 @@ const NAME_AS_IS = ['II', 'III', 'IV', 'OAM', 'AM', 'AO', 'OBE', 'MBE', 'QC', 'K
 /** The group that grants access.  Nothing in the Access data grants anything. */
 const ADMIN_GROUP = 'Administrator';
 
+/**
+ * Skills the society has said are one skill worded twice, as
+ * lower-cased Access spelling => the spelling to keep it under.
+ *
+ * The importer finds these candidates itself and reports them, but will not
+ * merge on its own: which wording the society wants is theirs to choose, and
+ * two similar entries are sometimes two real things. Once they have chosen,
+ * the decision belongs here, or the next --wipe re-import undoes it.
+ */
+const SKILL_SAME_AS = [
+    'will exchange or deal' => 'will deal/exchange',
+];
+
+/** The key a skill folds under: case ignored, then the merges above applied. */
+function skillKey(string $raw): string
+{
+    $key = mb_strtolower(tidy($raw));
+    return SKILL_SAME_AS[$key] ?? $key;
+}
+
 
 // ---------------------------------------------------------------------------
 // Arguments
@@ -372,25 +392,39 @@ printf("  %-22s %d\n", 'interests', count($interestId));
 //   - The Skills reference table is not the source.  It carries entries no
 //     member holds, which is where "Thai boxing" came from; what members
 //     actually hold is the only honest list.  Unused entries are reported.
-$variants = [];
+$variants = [];           // candidates for the name: same skill, different case
+$mergedIn = [];           // folded in by SKILL_SAME_AS; reported, never the name
 foreach ($mSkills as $r) {
     $raw = tidy($r['Skills']);
     if ($raw === '' || !isset($realMember[(int) $r['ID']])) {
         continue;
     }
-    $variants[mb_strtolower($raw)][$raw] = ($variants[mb_strtolower($raw)][$raw] ?? 0) + 1;
+    $key = skillKey($raw);
+    if (mb_strtolower($raw) !== $key) {
+        // A different wording the society has merged: it must not get a vote
+        // on the surviving name, or one member's phrasing could rename the
+        // skill fifteen others are under.
+        $mergedIn[$key][$raw] = true;
+        $variants[$key] ??= [];
+        continue;
+    }
+    $variants[$key][$raw] = ($variants[$key][$raw] ?? 0) + 1;
 }
 $skillId = [];
 $skillName = [];
 foreach ($variants as $key => $forms) {
     arsort($forms);
-    $skillName[$key] = properName((string) array_key_first($forms));
+    $skillName[$key] = $forms === []
+        ? properName($key)
+        : properName((string) array_key_first($forms));
     $skillId[$key] = Database::insert(SKILL_TABLE, ['Name' => $skillName[$key]]);
-    if (count($forms) > 1) {
+
+    $also = array_merge(array_slice(array_keys($forms), 1),
+                        array_keys($mergedIn[$key] ?? []));
+    if ($also !== []) {
         flag('skills', sprintf('"%s" was also spelled %s; folded into one.',
             $skillName[$key],
-            implode(', ', array_map(fn(string $f): string => '"' . $f . '"',
-                                    array_slice(array_keys($forms), 1)))));
+            implode(', ', array_map(fn(string $f): string => '"' . $f . '"', $also))));
     }
 }
 // Near-duplicates by wording rather than case, which only a person can merge:
@@ -408,7 +442,7 @@ foreach ($keys as $i => $a) {
     }
 }
 foreach (table('Skills') as $r) {
-    if (tidy($r['Skill']) !== '' && !isset($skillId[mb_strtolower(tidy($r['Skill']))])) {
+    if (tidy($r['Skill']) !== '' && !isset($skillId[skillKey($r['Skill'])])) {
         flag('skills', sprintf('"%s" is in their Skills list but no member holds it; '
             . 'not imported.', properName(tidy($r['Skill']))));
     }
@@ -716,7 +750,10 @@ Database::transaction(function () use (
 
         // --- skills -------------------------------------------------------
         foreach ($skillsOf[$id] ?? [] as $r) {
-            $name = mb_strtolower(properName(tidy($r['Skills'])));
+            // skillKey(), not a lower-cased name of its own: it applies the
+            // SKILL_SAME_AS merges as well as folding case, and a second
+            // spelling of the key here dropped the one link that needed it.
+            $name = tidy($r['Skills']) === '' ? '' : skillKey($r['Skills']);
             if ($name === '' || !isset($skillId[$name])) {
                 continue;
             }
