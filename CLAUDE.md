@@ -73,7 +73,7 @@ grep -icE "php (warning|notice|fatal)" /var/log/apache2/error.log
 ```
 
 **Editing `esa.css` means bumping the `?v=` on the `<link>` in `Page::top()`.** It is a plain
-query-string cache-buster, currently `v=17`. Forget it and the change is invisible to anybody
+query-string cache-buster, currently `v=21`. Forget it and the change is invisible to anybody
 whose browser already has the file, including the person who asked for it, which looks exactly
 like the edit not working.
 
@@ -744,6 +744,23 @@ interest is not ticked, so nothing hidden can be written by accident. There is
 no placeholder in the box: the word "Details" repeated down twelve rows was
 clutter, and the hint above the list already says what they are for. The
 `aria-label` is what names each box, and must stay.
+
+**The box sits beside its label, not under it, and the label has a fixed
+width.** Both halves are load-bearing and the first version had neither. Under
+the label, a shown note made its grid row two lines tall while its neighbours
+stayed one, so the rows came out at two different heights in no pattern and
+the list read as misaligned — because it was. Beside the label every row is
+one line whether the note shows or not. The fixed label width (`10.5rem`, the
+longest seeded name plus the box) is what lines the note boxes up with each
+other across the columns; without it each would start wherever its own label
+happened to end. An interest renamed to something longer wraps and makes that
+one row taller, which is the right failure: visible to whoever renamed it,
+and costing nothing anywhere else.
+
+The cost is a narrower box — about 15 characters at three columns, against a
+median note of 9 and a 90th percentile of 18. The rest scroll; nothing is
+lost. Widening it means two columns and half as many interests on a screen,
+which is the wrong trade for a list whose job is ticking.
 
 **One trap, and it cost real time here.** `member.php` saves inside a
 `Database::transaction(function () use (…))` with an explicit capture list.

@@ -540,6 +540,11 @@ pre.addresses {
   .filter-extra p { margin-bottom: 0.75rem; }
 }
 
+/* No bullets on any list of tick boxes. A disc in front of a check box says
+   nothing the box does not already say, and the 40px of list indent it needs
+   is 40px the labels do not get. */
+.groups-list { list-style: none; padding-left: 0; }
+
 /* Interests and skills: many short labels, so lay them out in columns
    rather than one per line as the groups are. */
 .tag-list {
@@ -549,19 +554,42 @@ pre.addresses {
 }
 .tag-list li { margin: 0; }
 
-/* The same, where each tick carries a free-text note beside it. The note sits
-   under its own label rather than next to it, so the tick boxes still line up
-   in a column you can scan, and is indented to the label's text, which is what
-   shows the two belong together without a box round them.
+/* The same, where each tick carries a free-text note beside it.
+
+   The note sits BESIDE its label, not under it, and the label is given a
+   fixed width. Both halves of that matter, and the first arrangement had
+   neither:
+
+   - Under the label, a note box made its row two lines tall while its
+     neighbours stayed one, so the grid rows came out at two different
+     heights in no pattern -- scanning a column, the boxes sat at irregular
+     intervals and the list read as misaligned, because it was. Beside the
+     label every row is one line tall whether the note shows or not, so the
+     rows are even and the columns line up.
+   - The fixed label width is what lines the note boxes up with each other
+     across all three columns. Without it each note would start wherever its
+     own label happened to end.
+
+   10.5rem fits the longest name in the seeded list ("Health and medicine",
+   140px, plus the box and its margin) with a little to spare. A longer one
+   added later wraps to a second line and makes that one row taller, which is
+   visible to whoever renames it and costs nothing anywhere else.
 
    Kept deliberately small. Most of these boxes are empty on most records, so
-   they are a secondary thing on the form and should not out-weigh the interest
-   names they belong to. Smaller type and tight padding also keep the whole
-   block near the height it was before the boxes existed. */
+   they are a secondary thing on the form and should not out-weigh the
+   interest names they belong to. */
 .tag-list-detailed {
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  gap: 0.3rem 1rem;
-  align-items: start;        /* rows differ in height once boxes come and go */
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: 0.15rem 1.25rem;
+  align-items: start;
+}
+.tag-list-detailed li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.tag-list-detailed li > label {
+  flex: 0 0 10.5rem;
 }
 
 /* A note box shows only while its interest is ticked, which is what stops a
@@ -581,7 +609,7 @@ pre.addresses {
 .tag-list-detailed li:not(:has(input[type="checkbox"]:checked)) .tag-detail {
   display: none;
 }
-/* !important, which is the only one in this stylesheet, so it needs its
+/* !important, the only use of it in this stylesheet, so it needs its
    reason. The global form-control rule matches inputs by exclusion —
    input:not([type="checkbox"]):not([type="radio"])… — and six attribute
    :not()s give it specificity (0,6,1). No class selector reaches that, so
@@ -598,10 +626,17 @@ pre.addresses {
 
    Note .inline-select nearby looks like a counter-example but is not: it
    overrides the `select` branch of that same rule, which is only (0,0,1). */
+/* No width here on purpose. The global rule above sets width: 100%, and at
+   (0,6,1) it cannot be overridden from a class anyway -- but it does no harm:
+   as a flex item that only sets the box's base size, and flex-shrink with
+   min-width: 0 then pulls it in to whatever the label leaves. Setting
+   width: auto here looked like it was doing that work and was doing nothing
+   at all. */
 .tag-list-detailed .tag-detail {
   display: block;
-  width: calc(100% - 1.4rem);
-  margin: 0 0 0 1.4rem;
+  flex: 1 1 auto;
+  min-width: 0;              /* without this a long note refuses to shrink */
+  margin: 0;
   padding: 0.1rem 0.3rem !important;
   font-size: 0.8rem !important;
   line-height: 1.35;
