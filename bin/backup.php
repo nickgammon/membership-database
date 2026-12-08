@@ -198,8 +198,10 @@ foreach (array_slice($found, 0, max(0, count($found) - $keep)) as $old) {
     }
 }
 
+// The directory, not just the file name: this line is read months later in a
+// cron email by somebody who needs to know where to look.
 printf("%s: %d tables, %d rows, %s%s. Keeping %d of %d.\n",
-    $name, count($tables), $rows,
+    $path, count($tables), $rows,
     number_format((int) filesize($path) / 1024, 1) . 'K',
     $gzip ? ' gzipped' : ' (not compressed: no zlib)',
     min($keep, count($found)), count($found) + $removed);
