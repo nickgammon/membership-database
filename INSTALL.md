@@ -88,6 +88,22 @@ redirect or SEO plugin in the parent cannot reach these pages. Keep that
 block: it is the only thing in the file that is about the neighbours rather
 than about this application.
 
+**That is also why the same block forces HTTPS itself.** Replacing the
+parent's rules means replacing *all* of them, a force-HTTPS redirect in the
+WordPress `.htaccess` included — so this directory cannot rely on the
+neighbours for it. And it must not: the login form posts a password, and
+`Auth::secure()` sets the cookie's Secure flag per request, so a session begun
+over plain HTTP gets a cookie without it and the token then travels in clear
+text every time. the society's own site showed exactly this, WordPress doing its
+HTTP→HTTPS redirect in PHP so that the home page redirected and
+`/members/login.php` answered happily on port 80.
+
+The rule skips `localhost`, `127.*`, `10.*` and `192.168.*`, so a development
+copy on a private network still works without a certificate. Turning cPanel's
+*Domains → Force HTTPS Redirect* on as well is worth doing — it is one switch,
+it needs no Save, and it catches anything outside this directory — but it is
+belt and braces, not the mechanism.
+
 **SFTP is SSH**, so a host that does not give you SSH does not give you SFTP
 either. Where that is the case — the society's is one; see **What the society's host turned
 out to have** — the ways in are explicit FTPS on port 21, cPanel's File

@@ -40,5 +40,32 @@ DirectoryIndex index.php
 # application has no pretty URLs of its own, so there is nothing to lose.
 <IfModule mod_rewrite.c>
     RewriteEngine On
+
+    # Force HTTPS, here rather than by relying on the parent -- for two
+    # reasons.  The login form posts a password; and Auth::secure() decides
+    # the cookie's Secure flag per request, so a session begun over plain
+    # HTTP is given a cookie without it, and the token then travels in clear
+    # text on every later request.  The second reason is the line above:
+    # turning the engine on in this directory REPLACES the parent's
+    # per-directory rules, so a force-HTTPS redirect written into a
+    # WordPress .htaccess would stop applying to exactly these pages.  A
+    # redirect cPanel puts in the vhost still applies; this costs nothing
+    # either way and does not depend on knowing which it did.
+    #
+    # X-Forwarded-Proto is honoured because a TLS-terminating proxy leaves
+    # HTTPS unset, and without it those requests would redirect for ever.
+    #
+    # The host exclusions keep a development copy served over plain HTTP on a
+    # private network usable; no public name matches them.  Other private
+    # ranges can be added here, 172.16/12 being the one left out as awkward
+    # to write and rare in practice.
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+    RewriteCond %{HTTP_HOST} !=localhost
+    RewriteCond %{HTTP_HOST} !^127\.
+    RewriteCond %{HTTP_HOST} !^10\.
+    RewriteCond %{HTTP_HOST} !^192\.168\.
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
     RewriteRule ^ - [L]
 </IfModule>
