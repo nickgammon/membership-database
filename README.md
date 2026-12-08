@@ -608,6 +608,8 @@ include/             bootstrap, Database, Auth, ErrorHandler, Page, utils,
                      geometry), EmailList (de-duplicating and batching)
 schema/              the SQL, with {PREFIX} placeholders
 bin/                 command-line tools: install_schema, make_admin, demo_data,
+                     backup (a dated dump above the web root, for cron),
+                     pull_backup.sh (mirrors those dumps to another machine),
                      stamp_version (what the footer's version line reads),
                      map_interests (migration: proposes how the old Access
                      interests map onto a short list plus a note),

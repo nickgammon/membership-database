@@ -453,19 +453,54 @@ add any of those and it quietly stops being a complete backup.
 ### Getting a copy off the host
 
 A dump that only exists on the server it came from does not protect you from
-losing the server. Pull the newest one down on a schedule, from any machine
-that is yours: with no SSH, that means FTPS.
+losing the server. `bin/pull_backup.sh` is the other half: it runs on a
+machine of yours, mirrors whatever dumps are on the host over FTPS, and keeps
+the last `--keep` of them.
 
 ```bash
-curl --ssl-reqd --netrc-file ~/.esa-netrc \
-     -o ~/backups/esa-$(date +%F).sql.gz \
-     "ftp://examplesociety.org.au/backups/esa-$(date +%F).sql.gz"
+bin/pull_backup.sh --host=example.org --to=$HOME/backups/esa --keep=180
 ```
 
-`~/.esa-netrc` holds `machine examplesociety.org.au login <ftpuser> password
-<pw>`, mode 0600, and never goes in the repository. Make a dedicated FTP
-account in cPanel whose home is the `backups` directory, so the credential
-cannot reach anything else.
+```
+30 3 * * *  /path/to/bin/pull_backup.sh --host=example.org --to=$HOME/backups/esa --keep=180
+```
+
+Run it after the host's own job, and keep more copies here than there: depth
+is what the offsite copy is for.
+
+**Make a dedicated FTP account in cPanel whose Directory is `backups`.** Then
+the credential reaches the dumps and nothing else, and the remote path is the
+account's root, so no `--dir` is needed. An account rooted at the home
+directory instead needs `--dir=backups`.
+
+The credentials go in a netrc file, mode 0600, never in the repository:
+
+```
+machine example.org login backup@example.org password the-password
+```
+
+`machine` must be spelled exactly as `--host=`, since that is how curl matches
+the two. A cPanel FTP account's username is usually `name@domain`, and the `@`
+needs no quoting.
+
+Three things it does that a one-line `curl` would not, each because of a way
+this fails quietly:
+
+- **It mirrors rather than naming today's file.** The server's clock, its
+  timezone and the hour this runs need not agree, and a missed day must not go
+  unnoticed because a guessed name did not match.
+- **It verifies what it downloaded** with `gzip -t`, and refuses to keep a
+  truncated or empty file. A half-transferred dump that keeps the right name is
+  worse than none: every later run skips it as already present.
+- **It warns when the host's newest dump is stale** — more than `--stale` days
+  old, 2 by default — on stderr, exiting 3. This is the failure most likely to
+  happen and least likely to be noticed: the host's cron stops, and a mirror
+  that only ever says "nothing new" is reporting success. Because the warnings
+  go to stderr, `> /dev/null` on the cron line silences the daily heartbeat and
+  keeps the alarms.
+
+Until the netrc exists it pulls nothing, says so, and exits 0, so installing
+the cron job before the credentials is harmless.
 
 ### Restoring
 
