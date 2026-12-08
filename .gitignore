@@ -17,3 +17,9 @@ include/local-paths.php
 # stamping names the commit you have, and committing the stamp would make a
 # new commit the stamp does not name.
 include/version.php
+
+# A database dump taken for a deployment or a backup.  Root-anchored, so the
+# tracked schema/*.sql are untouched: it is only the whole-register dumps that
+# must never reach the repository, holding as they do every member's details
+# and every password hash.
+/*.sql
