@@ -68,6 +68,26 @@ makes a directory such as `/home/<account>/admin.example.org`, and then
 either cPanel's Git Version Control pointing at that directory, or SFTP of the
 whole tree into it.
 
+### Installed inside a WordPress site
+
+Put it in a subdirectory of a WordPress document root — `public_html/members`,
+say — and the WordPress rewrite rules in the parent `.htaccess` apply to
+requests for your directory as well. WordPress's own rules exclude real files
+and directories, so this normally works; but when it does not, the symptom is
+confusing enough to be worth naming:
+
+| what you see | what it means |
+|---|---|
+| A **301 to some unrelated page** of theirs, with `X-Redirect-By: WordPress` in the response headers | Apache found nothing at that path, so WordPress answered and its 404 guesser redirected to the page slug it thought closest. **The files are not where you think they are** — check for a folder left in the home directory instead of in `public_html`, or a wrapper folder left by the zip. |
+| A **404 for a file you can see** in File Manager | The same thing: a real file is served by Apache, so if WordPress is answering, Apache is not finding it. |
+| **403** on the directory | Apache *did* find it, but there is no `index.php` at that level — so there is a wrapper folder in the way. |
+
+The supplied `.htaccess` turns the rewrite engine on and passes everything
+through, which replaces the inherited rules rather than adding to them, so a
+redirect or SEO plugin in the parent cannot reach these pages. Keep that
+block: it is the only thing in the file that is about the neighbours rather
+than about this application.
+
 **SFTP is SSH**, so a host that does not give you SSH does not give you SFTP
 either. Where that is the case — the society's is one; see **What the society's host turned
 out to have** — the ways in are explicit FTPS on port 21, cPanel's File

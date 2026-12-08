@@ -25,3 +25,20 @@ RedirectMatch 404 ^/(.*/)?\.git(/|$)
 </IfModule>
 
 DirectoryIndex index.php
+
+# Installed in a subdirectory of a WordPress site -- which is where this is
+# going -- the rewrite rules in the parent's .htaccess apply to requests for
+# this directory too.  WordPress's own rules carry !-f and !-d, so a real file
+# is served before WordPress sees it; but a redirect plugin, an SEO plugin or
+# a host's own additions need not be so careful, and the symptom is baffling:
+# this application's pages answered by WordPress, or 301'd to whichever of its
+# page slugs its 404 guesser thought was closest.
+#
+# Turning the engine on here replaces the inherited rules rather than adding
+# to them -- rewrite inheritance is off unless a parent asks for it -- and the
+# passthrough rule then stops anything else rewriting these requests.  This
+# application has no pretty URLs of its own, so there is nothing to lose.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^ - [L]
+</IfModule>
