@@ -128,7 +128,10 @@ can read them but cannot serve them. If they sat beside the PHP files, a
 server misconfiguration that stopped interpreting PHP would hand out the
 database password as plain text.
 
-Copy the templates:
+Copy the templates. **`<account>` throughout this file is a placeholder** for
+your cPanel account name, not something to type literally: File Manager's path
+at the top of the tree reads `/home/something`, and cPanel's *General
+Information* panel names the same directory.
 
 ```bash
 mkdir -p /home/<account>/config
