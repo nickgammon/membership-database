@@ -64,7 +64,12 @@ foreach (array_slice($argv, 1) as $a) {
 // root wherever this is installed properly -- so a dump is never fetchable
 // over HTTP even if somebody later points a document root at the wrong place.
 $dir  = rtrim((string) ($opt['dir'] ?? config('backup.dir', dirname(CONFIG_DIR) . '/backups')), '/');
-$keep = max(1, (int) ($opt['keep'] ?? config('backup.keep', 14)));
+// 60 rather than a fortnight, and the reason is not disk: a dump is about
+// 40K, so sixty of them are under 3MB.  It is how long somebody might take to
+// notice.  A register quietly mangled and not spotted for three weeks is
+// unrecoverable from a fortnight of dumps -- every one of them already holds
+// the damage.  Depth is the cheap part of a backup; noticing is the slow part.
+$keep = max(1, (int) ($opt['keep'] ?? config('backup.keep', 60)));
 
 if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
     exit("Cannot create the backup directory {$dir}\n"

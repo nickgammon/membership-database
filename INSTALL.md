@@ -411,7 +411,9 @@ hundred member records with no independent backup, on shared hosting, is the
 likeliest way this ends badly — **the files are in git; the data is not.**
 
 `bin/backup.php` writes a dated, gzipped dump and deletes the ones past
-`backup.keep` (14 by default). Run it from cron:
+`backup.keep` (60 by default — about 2.5 MB in all, and chosen for how long
+somebody might take to notice a problem rather than for disk). Run it from
+cron:
 
 ```
 15 2 * * *   /usr/local/bin/php /home/<account>/public_html/members/bin/backup.php

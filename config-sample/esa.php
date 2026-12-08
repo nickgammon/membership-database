@@ -67,7 +67,7 @@ return [
     // the configuration one, which is above the web root by definition.
     // 'backup' => [
     //     'dir'  => '/home/<account>/backups',
-    //     'keep' => 14,        // dumps to keep; one is written per day
+    //     'keep' => 60,        // dumps to keep; one is written per day
     // ],
 
     // Email lists are shown in batches of this many addresses, because mail
