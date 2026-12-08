@@ -406,15 +406,81 @@ the schema files are written so that applying them twice is harmless.
 
 ## Backups
 
-The host's own backups are a copy on the host's own infrastructure. Take an
-independent dump offsite as well:
+The host's own backups are a copy on the host's own infrastructure. A few
+hundred member records with no independent backup, on shared hosting, is the
+likeliest way this ends badly — **the files are in git; the data is not.**
 
-```bash
-mysqldump --single-transaction -u <user> -p <database> | gzip > esa-$(date +%F).sql.gz
+`bin/backup.php` writes a dated, gzipped dump and deletes the ones past
+`backup.keep` (14 by default). Run it from cron:
+
+```
+15 2 * * *   /usr/local/bin/php /home/<account>/public_html/members/bin/backup.php
 ```
 
-A few hundred member records with no separate backup, on shared hosting, is
-the likeliest way this ends badly. The files are in git; the data is not.
+Set cPanel's *Cron Jobs → Email* field to a real address and **leave the
+output alone** — no `>/dev/null`. One line a day is the heartbeat that tells
+you it is still running, and silence is how a backup that stopped working two
+months ago goes unnoticed:
+
+```
+esa-2026-12-08.sql.gz: 15 tables, 2589 rows, 42.6K gzipped. Keeping 1 of 1.
+```
+
+The dump lands in `backup.dir`, which defaults to a `backups` directory beside
+the configuration one — `/home/<account>/backups`, above the web root, created
+0700, each file 0600. **It must stay above the web root**: it holds every
+member's details and every password hash.
+
+To check the cron line before trusting it, schedule it two minutes ahead, let
+it fire once, read the email, then set the real schedule. If the email says
+*"This script runs from the command line only"*, cron is using a CGI PHP
+binary — *MultiPHP Manager* names your version, and the explicit CLI path is
+`/opt/cpanel/ea-php82/root/usr/bin/php`.
+
+**It is deliberately not `mysqldump`**, for three reasons that are all about
+the live host: that binary need not exist on shared hosting; a cron command
+naming the database password puts it on a command line cPanel displays and
+emails; and MariaDB's own dump begins with a sandbox-mode comment that MySQL
+and phpMyAdmin have both been seen to reject. The script reads the password
+from the configuration file, where it already is, and needs nothing but
+`pdo_mysql`. The cost is that it handles tables and rows only — no views,
+triggers, routines or events. This schema has none, and the script asks
+`information_schema` for `BASE TABLE` so that stays true rather than assumed;
+add any of those and it quietly stops being a complete backup.
+
+### Getting a copy off the host
+
+A dump that only exists on the server it came from does not protect you from
+losing the server. Pull the newest one down on a schedule, from any machine
+that is yours: with no SSH, that means FTPS.
+
+```bash
+curl --ssl-reqd --netrc-file ~/.esa-netrc \
+     -o ~/backups/esa-$(date +%F).sql.gz \
+     "ftp://examplesociety.org.au/backups/esa-$(date +%F).sql.gz"
+```
+
+`~/.esa-netrc` holds `machine examplesociety.org.au login <ftpuser> password
+<pw>`, mode 0600, and never goes in the repository. Make a dedicated FTP
+account in cPanel whose home is the `backups` directory, so the credential
+cannot reach anything else.
+
+### Restoring
+
+The dump is plain SQL and drops each table before recreating it, so it loads
+through phpMyAdmin's *Import* tab (ungzip it first if the upload limit is
+small) or from a command line:
+
+```bash
+gunzip -c esa-2026-12-08.sql.gz | mysql -u <user> -p <database>
+```
+
+It carries no `CREATE DATABASE` or `USE`, so it loads into whatever database
+you point it at — which is what makes a restore into a scratch database
+possible as a rehearsal. If your MySQL user has no rights to create one, the
+other way to rehearse without touching live data is to rename the tables on
+the way in, `sed 's/`esa_/`test_/g'`, which also renames the foreign-key
+constraints so they do not clash.
 
 ## When something is wrong
 

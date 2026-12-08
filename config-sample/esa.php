@@ -59,6 +59,17 @@ return [
 
     'page_size' => 50,           // members per page in the list
 
+    // ---- Backups -------------------------------------------------------
+    // bin/backup.php writes a dated dump and deletes the old ones.  Both
+    // keys have working defaults, so uncomment only to change them.  The
+    // directory MUST be above the web root: it holds every member's details
+    // and every password hash.  The default is a `backups` directory beside
+    // the configuration one, which is above the web root by definition.
+    // 'backup' => [
+    //     'dir'  => '/home/<account>/backups',
+    //     'keep' => 14,        // dumps to keep; one is written per day
+    // ],
+
     // Email lists are shown in batches of this many addresses, because mail
     // providers cap how many recipients you may send to in an hour. Gmail and
     // most cPanel hosts sit somewhere between 100 and 500 a day; 90 at a time

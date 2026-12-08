@@ -85,6 +85,8 @@ php bin/make_admin.php <given> <family> <username> [email]
 php bin/make_admin.php --member=12 <username>     # a login for an existing member
 php bin/demo_data.php          # seven invented members, refuses if >5 already exist
 php bin/demo_data.php --force  # add them anyway
+php bin/backup.php              # dated dump above the web root, oldest deleted
+php bin/backup.php --list      # what dumps are there now
 php bin/stamp_version.php      # write include/version.php for the footer's version line
 php bin/stamp_version.php --hook   # ...and re-stamp after every commit
 php bin/map_interests.php      # propose how the Access interests map; writes a review CSV
@@ -497,6 +499,36 @@ altered used to bump the stamp and claim an amendment that never happened.
 
 The stamps say only who touched the row last. **The full field-by-field history
 is a separate thing** — see **The change history** below.
+
+## Backups
+
+`bin/backup.php` writes the dump; cron runs it; INSTALL.md has the cPanel
+line and the restore. Four decisions in it worth not undoing:
+
+1. **It is PHP, not `mysqldump`.** The binary need not exist on shared
+   hosting — the same rule that keeps the label printer off Inkscape — a cron
+   command naming the password puts it on a command line cPanel displays and
+   emails, and MariaDB's own dump opens with a sandbox-mode comment that MySQL
+   and phpMyAdmin have both been seen to reject. Reading the password from the
+   config file it is already in beats all three.
+2. **It asks `information_schema` for `BASE TABLE`,** not `SHOW TABLES LIKE`.
+   A `SHOW` pattern cannot be a placeholder, `LIKE 'esa_%'` would treat the
+   underscore as a wildcard, and `BASE TABLE` makes "this schema has no views,
+   triggers or routines, so tables and rows are the whole backup" enforced
+   rather than asserted. **Add any of those and this stops being a backup**
+   without complaining.
+3. **It writes to `.part` and renames.** A failure half way through must not
+   replace yesterday's good dump with a truncated one.
+4. **It prints one line and cron emails it.** Redirecting that to
+   `/dev/null` is how a backup that stopped working two months ago goes
+   unnoticed; the line is the heartbeat, not a progress report.
+
+Values are quoted through `Database::pdo()->quote()` rather than any escaping
+of its own. Verified by round-tripping a probe member holding accents, CJK,
+both quote characters, a backslash, a newline, a tab and the two SQL
+wildcards: 72 bytes, 65 characters, identical after a restore. The register
+itself holds no multibyte characters at all, so without that probe the
+charset path would have been untested.
 
 ## Which code is running
 
