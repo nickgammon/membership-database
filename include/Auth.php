@@ -834,7 +834,10 @@ class Auth
      * installed, so it works both at the root of a subdomain and in a
      * subdirectory during development.
      */
-    private static function cookiePath(): string
+    /** Public because bootstrap.php gives PHP's own session cookie the same
+     *  path and the same Secure rule: two cookies on one page disagreeing
+     *  about either would be a bug waiting to be found by somebody else. */
+    public static function cookiePath(): string
     {
         $configured = config('cookie_path');
         if (is_string($configured) && $configured !== '') {
@@ -845,7 +848,7 @@ class Auth
     }
 
 
-    private static function secure(): bool
+    public static function secure(): bool
     {
         if (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off') {
             return true;

@@ -75,8 +75,21 @@ ErrorHandler::register(
 // Staying logged in is the cookie in Auth, not this.
 // ---------------------------------------------------------------------------
 if (PHP_SAPI !== 'cli' && session_status() !== PHP_SESSION_ACTIVE) {
+    // Secure and the application's own path, not php.ini's defaults.
+    //
+    // Without Secure the cookie is sent in clear on any http:// request to
+    // this host -- an <img src="http://..."> is enough to cause one -- and
+    // the redirect to HTTPS happens only AFTER that request has been made,
+    // so forcing HTTPS does not by itself protect the cookie.  This session
+    // carries the CSRF token and the flash messages rather than the login,
+    // so it is defence in depth and not a hole; it is still wrong to leave.
+    //
+    // The path keeps it out of the neighbours' requests: installed in a
+    // subdirectory of somebody else's site, "/" means this cookie travels
+    // with every request to their pages too.
     session_set_cookie_params([
-        'path'     => '/',
+        'path'     => Auth::cookiePath(),
+        'secure'   => Auth::secure(),
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
