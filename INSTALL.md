@@ -481,7 +481,28 @@ machine example.org login backup@example.org password the-password
 
 `machine` must be spelled exactly as `--host=`, since that is how curl matches
 the two. A cPanel FTP account's username is usually `name@domain`, and the `@`
-needs no quoting.
+needs no quoting. It cannot hold a password containing a space, netrc being
+whitespace-separated — a reason to generate passwords from letters and digits
+only and make them longer instead.
+
+**`--host=` is the name on the FTP server's certificate, which is usually not
+your domain.** Shared hosting presents the machine's own certificate for FTPS,
+so the society's connects to `web01.example-host.net` while the website is
+`examplesociety.org.au` — which is not in that certificate's SAN list, and
+therefore can never verify. Ask the server which name it answers to:
+
+```bash
+echo | openssl s_client -starttls ftp -connect example.org:21 2>/dev/null \
+     | openssl x509 -noout -subject -ext subjectAltName
+```
+
+Use that name for `--host=` and in the netrc's `machine`; the FTP *username*
+still carries your own domain, since that is what identifies the account.
+**Do not reach for `--insecure` instead.** What is being protected is a
+password and a file holding every member's details and every password hash,
+which is exactly what certificate verification is for. The trade is that this
+name belongs to the hosting company, so if the account ever moves, the cron
+line and the netrc both change.
 
 Three things it does that a one-line `curl` would not, each because of a way
 this fails quietly:
