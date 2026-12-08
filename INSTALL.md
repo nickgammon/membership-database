@@ -68,6 +68,12 @@ makes a directory such as `/home/<account>/admin.example.org`, and then
 either cPanel's Git Version Control pointing at that directory, or SFTP of the
 whole tree into it.
 
+**SFTP is SSH**, so a host that does not give you SSH does not give you SFTP
+either. Where that is the case — the society's is one; see **What the society's host turned
+out to have** — the ways in are explicit FTPS on port 21, cPanel's File
+Manager (upload one zip and extract it, which is also much faster than a few
+hundred separate file transfers), or Git Version Control if the plan has it.
+
 ## 2. The database
 
 Create an empty database and a user with full rights on it. The application
@@ -269,13 +275,35 @@ Steps 4 and 5 are the only ones that need a command line. In order of
 preference:
 
 1. **cPanel's Terminal**, if the plan includes it. It is a real shell in the
-   browser and both scripts run there unchanged.
-2. **Run them locally against the live database.** Install the files on your
+   browser and both scripts run there unchanged. the society's plan does **not** have
+   it, and SSH is not reachable either (see **What the society's host turned out to
+   have** below), so for that installation start at 2.
+2. **A cron job, used once.** A cron job *is* a command line, and cPanel's
+   Cron Jobs page has a field for the address to send each run's output to —
+   which is how you read the transcript. Schedule it a minute or two ahead,
+   let it fire once, read the email, then delete the job:
+
+   ```
+   /usr/local/bin/php /home/<account>/<docroot>/bin/install_schema.php
+   ```
+
+   `/usr/local/bin/php` is the usual path to the account's chosen PHP on
+   cPanel; *MultiPHP Manager* says which version that is, and
+   `/opt/cpanel/ea-php82/root/usr/bin/php` is the explicit form if the symlink
+   is not there. **This works for `install_schema.php` and for
+   `stamp_version.php`, but not for `make_admin.php`**, which asks for the
+   password on standard input and cron has none to give: it would exit
+   complaining the password was too short. Do not work around that by putting
+   a password in the cron command — the command line is listed in cPanel and
+   emailed with every run.
+3. **Run them locally against the live database.** Install the files on your
    own machine, put the live host's details in your local config — the host
    must allow remote MySQL from your address, which cPanel's *Remote MySQL*
    page controls — and run the two scripts from there. They only write to the
-   database, so it does not matter which machine they run on.
-3. **By hand in phpMyAdmin**, which is tedious but always possible:
+   database, so it does not matter which machine they run on. This is the only
+   no-shell route that creates the first administrator without hand-written
+   SQL, so it is the one to try for ESA.
+4. **By hand in phpMyAdmin**, which is tedious but always possible:
    - Run the contents of each `schema/*.sql` file in order, with every
      `{PREFIX}` replaced by your table prefix. Watch for the files that are
      `ALTER TABLE`s; they must be applied after the table they alter exists.
@@ -289,6 +317,27 @@ preference:
    Nothing you do this way appears in the change history, which only records
    writes made through the application. That is worth knowing before you do it
    to a register that is already in use.
+
+### What the society's host turned out to have
+
+Checked on 8 December 2026, once there was cPanel access to the society's
+the hosting company account (`web01.example-host.net`, 198.51.100.10):
+
+| | |
+|---|---|
+| cPanel | port 2083, works |
+| SSH | **not reachable.** Port 22 is silent, and so are nine common cPanel alternates. The *SSH Access → Manage SSH Keys* page exists and holds no keys, which says nothing either way: cPanel shows that page from the plan's feature list whether or not the daemon can be reached. |
+| Terminal | **absent** — no tile. |
+| Cron Jobs | present. This is the one that matters most: it is both the backup mechanism below and a usable one-shot command line, as in 2 above. |
+| FTP | port 21 answers (Pure-FTPd, TLS offered). Explicit FTPS, then — **not SFTP**, which is carried over SSH and so is not available here. |
+
+Still unestablished, and each needs a look in that cPanel: the PHP version and
+its extension list (*MultiPHP Manager*, *Select PHP Version*), whether
+*Remote MySQL* will allow an outside address, whether *Git Version Control* is
+offered, and whether `mail()` delivers. If SSH is wanted, the hosting company support
+have to say whether it is enabled for the account, on what port, and whether
+it is key-only — it is not worth guessing at from outside, and a port sweep
+risks the firewall blocking the address you are working from.
 
 ## Upgrading an installation that already exists
 

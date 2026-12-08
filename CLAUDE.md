@@ -904,10 +904,26 @@ originates from the IP their SPF record already authorises, so password resets d
 SPF/DKIM work. The accepted cost is that a WordPress compromise reaches the same filesystem,
 limited by a separate MySQL user, config above the document root, and not sharing their database.
 
-Consequences for any change made here: assume no shell, no cron, no installed binaries, and PHP
-extensions limited to the usual `pdo_mysql`, `mbstring`, `openssl`, `curl`, `gd`. Deployment is
-SFTP or cPanel Git — the HHS `copy_hhs_stuff_TO_hhs.sh` script does not apply to a different host
-and account.
+Consequences for any change made here: assume no shell, no installed binaries, and PHP extensions
+limited to the usual `pdo_mysql`, `mbstring`, `openssl`, `curl`, `gd`. The HHS
+`copy_hhs_stuff_TO_hhs.sh` script does not apply to a different host and account.
+
+**What that account actually has**, checked 8 December 2026 with cPanel access in hand, and in
+more detail under *What the society's host turned out to have* in INSTALL.md: cPanel on 2083, **no SSH**
+(22 and nine common alternates all silent), **no Terminal tile**, FTP on 21 with TLS, and **cron**.
+
+Three things follow, and they change what may be assumed here:
+
+- **No SSH means no SFTP**, which is carried over SSH. Deployment is FTPS, cPanel File Manager, or
+  cPanel Git — not SFTP, whatever this file said before.
+- **Cron exists, so a one-shot command line exists.** A cron job scheduled a minute ahead, with
+  cPanel's output-email field set, runs a `bin/` script once and emails its transcript. That is
+  how `install_schema.php` gets run on a host with no shell. It does **not** work for
+  `make_admin.php`, which reads its password from standard input; and a password must never be put
+  in the cron command, which cPanel lists on screen and emails with every run.
+- **`exec()` is still assumed unavailable**, and cron does not change that. Whether a human can
+  get a command line and what PHP may do inside a web request are different switches. The label
+  printer stays HTML-and-CSS, and `import_access.php` stays a tool run by a person.
 
 ## Not built, deliberately
 
