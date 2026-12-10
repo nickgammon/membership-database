@@ -52,7 +52,7 @@ class Page
         echo '<meta charset="utf-8">', "\n";
         echo '<meta name="viewport" content="width=device-width, initial-scale=1">', "\n";
         echo '<title>', he($title), ' — ', he($short !== '' ? $short : $society), '</title>', "\n";
-        echo '<link rel="stylesheet" href="esa.css?v=25">', "\n";
+        echo '<link rel="stylesheet" href="esa.css?v=26">', "\n";
         echo "</head>\n";
         echo '<body', $bodyClass !== '' ? ' class="' . he($bodyClass) . '"' : '', ">\n";
 
@@ -130,6 +130,38 @@ class Page
         $allowed = ['ok', 'warn', 'error'];
         $kind = in_array($kind, $allowed, true) ? $kind : 'ok';
         echo '<p class="notice notice-', $kind, '">', he($message), '</p>', "\n";
+    }
+
+
+    /**
+     * Two or more views of one thing, as a row of tabs.
+     *
+     * For a heading that has more than one page behind it -- the two logs --
+     * so the menu stays one item long while both are reachable.  $views maps
+     * a URL to its label; the caller leaves out any view this person may not
+     * open, since a tab that answers with 403 is worse than no tab.
+     *
+     * The current one is marked `aria-current` and rendered as a span rather
+     * than a link, so it cannot be clicked back onto itself and a screen
+     * reader is told which it is.  With fewer than two views there is nothing
+     * to choose between and nothing is emitted.
+     */
+    public static function views(array $views, string $current): void
+    {
+        if (count($views) < 2) {
+            return;
+        }
+
+        echo '<nav class="views">', "\n";
+        foreach ($views as $url => $label) {
+            if ($url === $current) {
+                echo '  <span class="views-here" aria-current="page">',
+                     he($label), '</span>', "\n";
+            } else {
+                echo '  <a href="', he($url), '">', he($label), '</a>', "\n";
+            }
+        }
+        echo '</nav>', "\n";
     }
 
 

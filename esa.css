@@ -812,7 +812,40 @@ table.audit td.date { white-space: nowrap; }
 /* The three kinds want to be told apart at a glance down the page, but this
    is a table of record and not a traffic light: a tinted left edge rather
    than a coloured row, so the text keeps its contrast in both themes. */
+/* ---- one heading, more than one page behind it -------------------------- */
+
+/* The two logs.  Tabs rather than a second menu item, so the navigation stays
+   short; the current view is a span, not a link, so it cannot be clicked back
+   onto itself.  Only existing tokens are used, which is what makes this work
+   in dark mode without a second set of colours to keep in step. */
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+  margin: 0 0 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.views a,
+.views .views-here {
+  padding: 0.4rem 0.9rem;
+  font-size: 0.9rem;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  margin-bottom: -1px;
+}
+.views a { color: var(--accent); text-decoration: none; }
+.views a:hover { background: var(--surface); text-decoration: underline; }
+.views .views-here {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+  font-weight: 600;
+}
+
 tr.audit-insert td:first-child { box-shadow: inset 3px 0 0 var(--ok-line); }
+tr.activity-refused td:first-child { box-shadow: inset 3px 0 0 var(--err-line); }
+tr.activity-taken   td:first-child { box-shadow: inset 3px 0 0 var(--warn-line); }
 tr.audit-delete td:first-child { box-shadow: inset 3px 0 0 var(--err-line); }
 tr.audit-update td:first-child { box-shadow: inset 3px 0 0 var(--line); }
 

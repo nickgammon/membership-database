@@ -226,9 +226,18 @@ function auditValue(string $value): string
     return he($value);
 }
 
+// The other log needs administer, so an editor is offered no tab to it: a tab
+// that answers with 403 is worse than no tab.  See activity.php for why the
+// two are separate pages over separate tables.
+$views = ['audit.php' => 'Record changes'];
+if (Auth::can('admin')) {
+    $views['activity.php'] = 'Activity';
+}
+
 Page::top('Audit', '', 'wide');
 ?>
 <h1>Audit</h1>
+<?php Page::views($views, 'audit.php'); ?>
 <p class="count">
   Every change to the register: what it was, what it became, and who did it.
   <?php if ($oldest): ?>
@@ -401,7 +410,7 @@ Page::top('Audit', '', 'wide');
 </table>
 
 <?php if ($pages > 1): ?>
-  <nav class="paging">
+  <nav class="pager">
     <?php if ($page > 1): ?>
       <a href="<?= he(auditUrl(['page' => $page - 1])) ?>">&larr; Newer</a>
     <?php endif; ?>

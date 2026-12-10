@@ -241,6 +241,7 @@ Never instantiated.
 | `Membership` | The subscription year: where a payment moves `Paid_Until` to |
 | `Baseline` | What an edit form loaded, so a save writes only what changed |
 | `ChangeLog` | Which tables have a change history, and what goes in it |
+| `Activity` | What the event log's entries mean: labels, families, which are worth a mark |
 | `Labels` | Label-sheet geometry and rendering |
 | `EmailList` | De-duplicating and batching email addresses |
 
@@ -672,9 +673,37 @@ Two logs, answering different questions, and they must not be merged:
 | `esa_audit`, via `Auth::audit()` | what people **did** — logged in, failed to log in, exported an email list, deleted a member |
 | `esa_db_audit`, via `ChangeLog` | what the data **was** — one row per inserted, amended or deleted row, with a JSON snapshot either side |
 
-`audit.php` reads the second. It needs **editing**, not administration: "who
-changed this address" is an editing question and the people who need the answer
-are the ones maintaining the register. Two things are withheld from anybody
+**Each has its own page, behind one menu item**, through `Page::views()`:
+`audit.php` reads the change history, `activity.php` reads the event log. Two
+pages over two tables rather than one merged view — they answer different
+questions, and the filters have almost nothing in common. `Page::views()`
+renders only the views it is given, so `audit.php` offers an editor no tab to
+the other one: a tab that answers with 403 is worse than no tab.
+
+The event log went **undisplayed from the first commit until 11 December 2026**,
+which made three things invisible that are the reason for keeping it: refused
+sign-ins, every time member details left by email list, label sheet or backup,
+and the `change_log_suspended` entry that exists so a gap in the change history
+is explained rather than merely puzzling — a safeguard that only works if
+somebody can read it. **Adding an `Auth::audit()` event therefore means giving
+it a label in `Activity`**, or it shows as tidied-up snake case.
+
+`activity.php` needs **administer**, where `audit.php` needs editing: the rows
+carry attempted usernames from failed sign-ins and lock-outs, and the login
+panel is administrators-only on purpose. Two rules in it are load-bearing.
+**An event name is an open vocabulary** — the literals live in a dozen pages,
+with no table defining them — so the *Event* filter is built from
+`SELECT DISTINCT Event` and `Activity::label()` tidies a name it does not know
+rather than dropping the row; the live log already holds a
+`change_history_cleared` that no current code writes. And **an unrecognised
+filter value matches nothing, never everything**: dropping it is how a stale
+link turns "show me the refused sign-ins" into every entry there is, which is
+the silently-widened selection warned about under **Choosing who**, and worse
+here because the wrong number is evidence.
+
+`audit.php` needs **editing**, not administration: "who changed this address"
+is an editing question and the people who need the answer are the ones
+maintaining the register. Two things are withheld from anybody
 who is not an administrator, both because the login panel is administrators-only
 on purpose — `ChangeLog::ADMIN_ONLY` (currently just `Username`) renders as
 `(not shown)`, and `whoDid()` stops falling back to a username for a member

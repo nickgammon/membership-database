@@ -418,7 +418,16 @@ Enter already saves by itself.
 
 ## The change history
 
-*Audit* on the menu answers "when did this change, and who changed it".
+*Audit* on the menu holds **two views**, because there are two logs answering
+two different questions, and merging them would make both worse:
+
+| | |
+|---|---|
+| **Record changes** | when did this change, and who changed it — field by field |
+| **Activity** | what people *did*: signed in, printed labels, took an email list, downloaded a backup |
+
+*Record changes* needs **change** access; *Activity* needs **administer**, and
+an editor is shown no tab to it rather than one that refuses them.
 
 Every addition, amendment and deletion is recorded: the member rows, their
 contact details, their payments, which groups and interests and skills they are
@@ -442,7 +451,7 @@ Four things worth knowing:
   resetting a password shows as having happened, and says nothing about what
   it was changed to or from.
 - **Logging in is not an amendment.** Logins and failed attempts are not in
-  this list; they would swamp it. They are recorded separately.
+  this list; they would swamp it. They are in *Activity*.
 - **Loading the register from the Access files leaves one entry, not fifty
   thousand.** `bin/import_access.php` empties the register and loads it again,
   which recorded row by row came to 50,875 entries in a single run and buried
@@ -459,6 +468,43 @@ Anybody who may **change** member records may read it, since that is whose
 question it answers. One thing is held back from anybody who is not an
 administrator: a username. Setting a login is an administrator's job, so the
 history shows an editor that somebody's username was changed, but not to what.
+
+### Activity: what people did
+
+The second view reads the other log, which `Auth::audit()` has been filling
+since the first day. Filter it by date, by person, by a single event, or by
+**kind** — a handful of families that answer questions somebody actually gets
+asked, the first of them being *Member details taken out*: every email list,
+label sheet and backup that left the system.
+
+Two kinds of entry carry a mark in the margin. **Refused** sign-ins — a wrong
+password, a lock-out, an account that has left — are the only sign you get that
+somebody is trying passwords against the site. **Taken** means member details
+went somewhere: not a suggestion that anything is wrong, since an administrator
+downloading a backup is the system working as intended, but these are the lines
+to read first on a page of five hundred.
+
+Three things worth knowing:
+
+- **An event the code has never heard of still appears**, tidied into words
+  rather than dropped. Event names are literals scattered across the pages with
+  no table defining them, so the list in `include/Activity.php` will fall
+  behind — the live log already holds a `change_history_cleared` that no current
+  code writes. The *Event* filter is built from what is in the log, not from
+  that list.
+- **A filter nothing matches shows nothing, never everything.** Asking for an
+  event with no entries yet gives "0 entries", because dropping the filter and
+  showing the lot is how a stale link turns "show me the refused sign-ins" into
+  a number somebody reads as that many refusals.
+- **It is append-only through these pages.** Nothing in the application amends
+  or deletes an entry, which is the whole of what makes a log worth keeping.
+  The one gap it cannot cover is the same as the change history's: a write made
+  directly in the database.
+
+This is also where the change history's own gaps are explained. Suspending the
+row-by-row history writes a `change history suspended` entry here — that is the
+safeguard that makes suspending it acceptable, and it only works because
+somebody can now read this page.
 
 ## Summary
 
@@ -606,8 +652,9 @@ include/             bootstrap, Database, Auth, ErrorHandler, Page, utils,
                      (checking values by kind), MemberTags (interests and
                      skills as data), Membership (what a payment covers),
                      Baseline (what the form loaded, so a save writes only
-                     what changed), ChangeLog (the history), Labels (sheet
-                     geometry), EmailList (de-duplicating and batching)
+                     what changed), ChangeLog (the history), Activity (what the
+                     event log's entries mean), Labels (sheet geometry),
+                     EmailList (de-duplicating and batching)
 schema/              the SQL, with {PREFIX} placeholders
 bin/                 command-line tools: install_schema, make_admin, demo_data,
                      backup (a dated dump above the web root, for cron),
