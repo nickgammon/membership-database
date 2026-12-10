@@ -533,6 +533,38 @@ wildcards: 72 bytes, 65 characters, identical after a restore. The register
 itself holds no multibyte characters at all, so without that probe the
 charset path would have been untested.
 
+`backups.php`, under Setup, hands one to an administrator over HTTPS — custody
+of the register spread over more than one person, without an FTP client or a
+second password. Four things in it are load-bearing:
+
+1. **It is `Auth::requireCan('admin')`, and that line is also the whole of the
+   "check at the last moment" question.** Powers are re-read from the groups
+   every request and never cached, so the gate answers what this person may do
+   *now*, in the same request that streams the bytes. A dump is every member's
+   details plus the password hashes, so handing one over is the same kind of
+   act as setting somebody's password — never editing, never viewing.
+2. **The servable set is built from the directory, not from the request.** The
+   requested name is `basename()`d, matched against `DUMP_NAME`, *and* required
+   to be in the `glob()` listing. `DUMP_NAME` builds the list as well as
+   validating against it, which is what excludes `backup.php`'s half-written
+   `.part` file: a truncated dump under a name that looks finished is worse
+   than no dump.
+3. **The output buffer must be fully unwound before the first byte.**
+   `bootstrap.php` holds the page in `ob_start()`; a dump with HTML on the
+   front will not restore, and nothing would say why.
+4. **"Cannot read the backups" is told apart from "there are no backups".**
+   `0600` dumps in a `0700` directory are right where PHP *is* the owning
+   account — cPanel, so the live site — but on a box where Apache is `www-data`
+   the page can see nothing, and calling that "none yet" would be a lie about
+   the one thing the page exists to be truthful about. It names the user that
+   needs access instead. **Do not loosen `backup.php`'s modes to suit a
+   development machine**; INSTALL.md has the group-access recipe.
+
+It can only list and download. Making and deleting dumps stays with cron and
+`bin/backup.php` — **do not add a web route that deletes one**, by the same
+reasoning as `ChangeLog::suspend()`: it would be the first thing worth doing
+with a stolen administrator's login.
+
 ## Which code is running
 
 The footer ends with `Code last updated <date> with commit <id>`, from

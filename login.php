@@ -24,7 +24,7 @@ const NEXT_PAGES = ['members.php', 'member.php', 'account.php',
                     'labels.php', 'label_setup.php',
                     'setup.php', 'groups.php', 'contact_types.php',
                     'emails.php', 'tags.php', 'member_categories.php',
-                    'summary.php', 'audit.php'];
+                    'summary.php', 'audit.php', 'backups.php'];
 
 $next = getStr('next') !== '' ? getStr('next') : postStr('next');
 $tail = str_contains($next, '?') ? substr($next, strpos($next, '?')) : '';

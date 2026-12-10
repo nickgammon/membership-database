@@ -543,6 +543,34 @@ triggers, routines or events. This schema has none, and the script asks
 `information_schema` for `BASE TABLE` so that stays true rather than assumed;
 add any of those and it quietly stops being a complete backup.
 
+### Letting administrators fetch one
+
+*Setup → Backups* (`backups.php`) lists the dumps and downloads one, for anybody
+with **administer**. It is how a committee member keeps a copy without an FTP
+client or a second password, and every download is recorded in the event log.
+
+**It needs the web server to be able to read `backup.dir` and the files in
+it.** On cPanel that is automatic and nothing has to be done: PHP runs as the
+account that owns the dumps, so `0700` on the directory and `0600` on the files
+are already readable by it, and they should stay that way.
+
+Where the web server runs as a **different** user — Apache as `www-data` on a
+Debian or Ubuntu box, which is the usual development arrangement — it cannot,
+and the page will say so, naming the user that needs access. Give that user
+group access, the same way the configuration directory already does:
+
+```bash
+sudo chgrp -R www-data /var/www/backups
+sudo chmod 750 /var/www/backups
+sudo chmod 640 /var/www/backups/*.sql.gz
+```
+
+`bin/backup.php` writes each new dump `0600`, so on such a box a fresh dump
+needs the group bit again. That is the right default for the live host and
+wrong only here, which is the trade made deliberately: the strict mode suits
+the machine holding the real register, and the development box is the one that
+gets the extra step.
+
 ### Getting a copy off the host
 
 A dump that only exists on the server it came from does not protect you from
@@ -580,7 +608,9 @@ rather than assuming; `esa_passwords.php` at `0644` is a database password
 that any unjailed process on the box can read. `0700` on the directories was
 verified here not to break anything: PHP, cron and a cPanel **FTP
 sub-account** all run as the owning account, so the nightly dump is still
-written and the mirror below still reads it.
+written, the mirror below still reads it, and *Setup → Backups* can still serve
+one. That last one is why a host where the web server is a *different* user
+needs the group access described above — but on cPanel it does not.
 
 The credentials go in a netrc file, mode 0600, never in the repository:
 

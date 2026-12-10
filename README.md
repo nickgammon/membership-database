@@ -251,9 +251,9 @@ safe to change, is below.
 ## Setup: the reference data
 
 `setup.php` is the hub for the lists that member records draw on — groups,
-contact types, member categories, interests, skills and label stationery. It
-needs *administer*; everything behind it changes what the member form offers
-everybody.
+contact types, member categories, interests, skills and label stationery — and
+for downloading a backup. It needs *administer*; everything behind it changes
+what the member form offers everybody.
 
 Each Setup page lists its entries in the **sort order you give them**, since
 that is where the order is set. Everywhere a person *picks* from one of these
@@ -284,6 +284,8 @@ label or in an email list.
   person each, which is a list nobody can use. Thirty or forty buckets, with
   the particulars in the notes, is the shape this is built for.
 - **`label_setup.php`** — the label geometry (see below).
+- **`backups.php`** — not a list to maintain: it hands you a copy of the
+  nightly database dump. See *Taking a copy of the register* below.
 
 ### Kinds, and what they do
 
@@ -641,6 +643,51 @@ tree has one, and otherwise `include/version.php`, which
 `bin/stamp_version.php` writes; if neither can say, the line is simply absent
 rather than guessed at. "Plus uncommitted changes" means the files were not
 exactly that commit when they were stamped.
+
+## Taking a copy of the register
+
+*Setup → Backups* (`backups.php`) lists the nightly dumps and downloads one.
+It needs **administer**, because a dump is every member's name, address and
+telephone number plus the password hashes — handing one over is the same kind of
+act as setting somebody's password, and it is logged in the event log as
+`backup_downloaded`.
+
+It exists so that holding a copy of the register does not depend on one
+volunteer or on one hosting company. A committee member clicks a link in a
+browser they are already logged into: no FTP client to install, no second
+password to issue, and nothing to get wrong. (The obvious alternative,
+`ftp://` in a browser, is not available — Chrome and Firefox both removed FTP
+in 2021.)
+
+The page can only **list and download**. Making and deleting dumps belongs to
+cron and `bin/backup.php`; a page that could delete them would be a way to
+destroy the backups with a stolen login.
+
+Three things it is careful about:
+
+- **The set of files it will serve is built from the directory, not from the
+  request** — so no pattern loosened later can reach the configuration files
+  next door, which hold the database password. The half-written `.part` file
+  `bin/backup.php` renames from is excluded too: a truncated dump that looks
+  like a good one is worse than none.
+- **It says how old the newest dump is, and complains above two days.** The
+  cron job's one line of output is the real heartbeat, but it goes to one
+  person's mailbox; this puts the same fact where any administrator will see
+  it.
+- **It distinguishes "no backups" from "cannot read the backups".** Where the
+  web server runs as a different user from the one that writes the dumps — a
+  Debian box with Apache as `www-data`, rather than cPanel where PHP *is* the
+  account — the directory is unreadable and the page says so, naming the user
+  that needs access. Reporting sixty perfectly good dumps as "none yet" would
+  be a lie about the one thing this page exists to be truthful about.
+
+The page tells whoever downloads one what the file is and where to keep it:
+**a USB stick put somewhere safe rather than a Downloads folder**, since the
+folder is where it sits forgotten for years and where it goes with the computer
+if the computer is ever sold or handed on. A dump is not encrypted, and
+encrypting it would move the problem rather than solve it — the passphrase has
+to outlive the people who chose it, which is the opposite of how a login
+password is managed.
 
 ## Installing
 

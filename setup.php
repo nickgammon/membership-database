@@ -30,8 +30,8 @@ Page::top('Setup', '');
 ?>
 <h1>Setup</h1>
 <p class="count">
-  The lists that member records draw on. Changing them here changes the choices
-  offered everywhere.
+  The lists that member records draw on, and a copy of the database to take
+  away. Changing a list here changes the choices offered everywhere.
 </p>
 
 <section class="panel">
@@ -93,6 +93,16 @@ Page::top('Setup', '');
     <?= $labelCount ?> kind<?= $labelCount === 1 ? '' : 's' ?> of label sheet.
     The exact geometry of each, in millimetres. This is where label alignment
     gets corrected.
+  </p>
+</section>
+
+<section class="panel">
+  <h2><a href="backups.php">Backups</a></h2>
+  <p class="hint">
+    A copy of the whole register is saved every night. Download a recent one to
+    keep somewhere safe — on a USB stick rather than left on a computer, since
+    it holds every member's details. The page also says how old the newest one
+    is, which is how you would notice if they had stopped being made.
   </p>
 </section>
 <?php
