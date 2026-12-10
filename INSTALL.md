@@ -438,16 +438,31 @@ did not land is otherwise invisible.
 
 ## Upgrading an installation that already exists
 
-1. Take a database dump first: `mysqldump -u … esa > esa-before.sql`.
-2. Replace the files. Everything except `include/local-paths.php` can be
-   overwritten; that one file is yours and is git-ignored for exactly this
+1. Take a database dump first. With a shell on the host, the application's
+   own `php bin/backup.php` is the one to use — it reads the password from
+   the config file rather than a command line. Otherwise
+   `mysqldump -u … esa > esa-before.sql`, or phpMyAdmin's Export.
+2. Replace the files. **With SSH, that is one command** — see *Deploying over
+   SSH* above:
+
+   ```bash
+   bin/deploy.sh --host=esa --to=public_html/members --go \
+                 --url=https://example.org/members/login.php
+   ```
+
+   It sends the committed tree, leaves `include/local-paths.php` alone, and
+   checks the footer afterwards. Without SSH, upload the files by whatever
+   means the host gives you; everything except `include/local-paths.php` can
+   be overwritten, that one file being yours and git-ignored for exactly this
    reason.
-3. `php bin/install_schema.php` again, to apply any new schema file.
+3. `php bin/install_schema.php` again, to apply any new schema file. With a
+   shell: `ssh esa 'cd public_html/members && php bin/install_schema.php'`.
 4. If the stylesheet changed, the `?v=` number on its `<link>` changed with it
    in the same commit, so browsers pick it up without anybody clearing a
    cache.
 5. Check the footer of any page. It ends with the date and commit the code
    came from, so if it still names the old one, the upload did not land.
+   `deploy.sh --url=…` does this for you and exits non-zero if it disagrees.
 
 **If you deploy by uploading files rather than by git**, run
 `php bin/stamp_version.php` on the machine you upload from, before uploading,
@@ -530,6 +545,14 @@ is what the offsite copy is for.
 the credential reaches the dumps and nothing else, and the remote path is the
 account's root, so no `--dir` is needed. An account rooted at the home
 directory instead needs `--dir=backups`.
+
+**`~/config` and `~/backups` should both be `0700`, and the files inside them
+`0600`.** cPanel's File Manager creates files `0644`, so this wants checking
+rather than assuming; `esa_passwords.php` at `0644` is a database password
+that any unjailed process on the box can read. `0700` on the directories was
+verified here not to break anything: PHP, cron and a cPanel **FTP
+sub-account** all run as the owning account, so the nightly dump is still
+written and the mirror below still reads it.
 
 The credentials go in a netrc file, mode 0600, never in the repository:
 
