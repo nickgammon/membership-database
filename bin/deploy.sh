@@ -5,8 +5,15 @@
 #
 # Send the committed tree to a host over SSH.
 #
-#   bin/deploy.sh --host=esa --to=public_html/members            # show what would go
-#   bin/deploy.sh --host=esa --to=public_html/members --go       # send it
+#   bin/deploy.sh          # show what would go
+#   bin/deploy.sh --go     # send it
+#
+# Those work because this installation's host, path and verification URL live
+# in **deploy.conf** in the project root, which is git-ignored -- the same
+# arrangement as include/local-paths.php, and for the same reason: they belong
+# to one installation, not to the application.  Without that file, pass
+# --host= and --to= instead.  A command nobody can remember in six months is
+# a command that gets done by hand instead, badly.
 #
 # It is tar over SSH, not rsync, because **rsync is not installed on the
 # target** -- shared cPanel hosting gives you what it gives you, and rsync
@@ -39,9 +46,20 @@ set -eu
 
 HOST=''; TO=''; URL=''; GO=0; PRUNE=0; INIT=0
 
+# This installation's settings, if they have been written down.  Read before
+# the arguments, so an argument still wins.
+if [ -f "$(dirname "$0")/../deploy.conf" ]; then
+    . "$(dirname "$0")/../deploy.conf"
+fi
+
 usage() {
-    echo "usage: bin/deploy.sh --host=<ssh host> --to=<remote path> [--go] [--prune]"
-    echo "                     [--url=<page to verify>] [--init]"
+    echo "usage: bin/deploy.sh [--go] [--prune] [--init]"
+    echo "       bin/deploy.sh --host=<ssh host> --to=<remote path> [...]"
+    echo
+    echo "  Settings come from deploy.conf in the project root if it exists,"
+    echo "  so the everyday form is 'bin/deploy.sh' to look and '--go' to send."
+    echo "  Arguments override it.  deploy.conf is git-ignored and holds:"
+    echo "      HOST=<ssh host>   TO=<remote path>   URL=<page to verify>"
     echo
     echo "  --host=   ssh destination; an alias from ~/.ssh/config is ideal"
     echo "  --to=     path on the host, relative to the login directory"
@@ -65,7 +83,11 @@ for a in "$@"; do
     esac
 done
 
-[ -n "$HOST" ] && [ -n "$TO" ] || usage
+if [ -z "$HOST" ] || [ -z "$TO" ]; then
+    echo "No host or path: write deploy.conf, or pass --host= and --to=." >&2
+    echo >&2
+    usage
+fi
 
 cd "$(dirname "$0")/.."
 [ -f include/bootstrap.php ] && [ -d .git ] || {

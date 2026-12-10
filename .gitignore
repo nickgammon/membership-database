@@ -23,3 +23,6 @@ include/version.php
 # must never reach the repository, holding as they do every member's details
 # and every password hash.
 /*.sql
+
+# This installation's deploy target; see bin/deploy.sh.
+/deploy.conf

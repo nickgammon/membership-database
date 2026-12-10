@@ -695,6 +695,28 @@ exception, so a page that renders at all is a page with no warnings in it.
 `'debug' => true` shows the stack trace; `false` shows a civil error page and
 logs the detail.
 
+## Deploying a change
+
+Two commands, and `deploy.conf` in the project root holds which host and path
+this copy belongs to, so neither needs arguments:
+
+```bash
+bin/deploy.sh          # what would be sent, and anything stale on the host
+bin/deploy.sh --go     # send it, then read the footer back to prove it landed
+```
+
+It sends what git has committed, never the working tree, and leaves
+`include/local-paths.php` and `deploy.conf` alone — both describe the
+installation rather than the application. If a schema file was added, follow
+with `ssh <host> 'cd <path> && php bin/install_schema.php'`. `bin/deploy.sh
+--help` explains the rest; INSTALL.md has the setup, including the
+`~/.ssh/config` entry that keeps the port and key in one place.
+
+Without SSH on the host, upload the files however the host allows and read
+*Upgrading an installation that already exists* in INSTALL.md — in particular
+run `php bin/stamp_version.php` first, or the footer cannot tell you which
+version is live.
+
 ## Notes for the live host
 
 - **Email.** Running on the same server as the society's existing website

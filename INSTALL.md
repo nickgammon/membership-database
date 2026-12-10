@@ -396,13 +396,27 @@ whether `mail()` delivers.
 `bin/deploy.sh` sends the committed tree to the host. It is **tar over SSH**
 rather than rsync, which is not in the jail.
 
-```bash
-bin/deploy.sh --host=esa --to=public_html/members          # report only
-bin/deploy.sh --host=esa --to=public_html/members --go \
-              --url=https://example.org/members/login.php  # send and verify
+Write this installation's settings into **`deploy.conf`** in the project root
+once, and the everyday commands take no arguments at all:
+
+```
+# deploy.conf -- git-ignored, like include/local-paths.php
+HOST=esa
+TO=public_html/members
+URL=https://example.org/members/login.php
 ```
 
-`--host` is best given as an alias in `~/.ssh/config`, so the port, user and
+```bash
+bin/deploy.sh          # report: what would be sent, and anything stale there
+bin/deploy.sh --go     # send it, and check the footer afterwards
+```
+
+Arguments still work and override the file (`--host=`, `--to=`, `--url=`),
+which is what a second installation would use. Keeping them in the file is
+the point, though: a deployment command nobody can remember in six months
+gets done by hand instead, and by hand is how a half-copied tree happens.
+
+`HOST` is best given as an alias in `~/.ssh/config`, so the port, user and
 key live in one place:
 
 ```
