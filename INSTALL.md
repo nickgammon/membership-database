@@ -359,24 +359,82 @@ preference:
 
 ### What the society's host turned out to have
 
-Checked on 8 December 2026, once there was cPanel access to the society's
-the hosting company account (`web01.example-host.net`, 198.51.100.10):
+Measured on 10 December 2026 from inside the society's the hosting company account
+(`web01.example-host.net`, 198.51.100.10), after they enabled SSH on request:
 
 | | |
 |---|---|
 | cPanel | port 2083, works |
-| SSH | **not reachable.** Port 22 is silent, and so are nine common cPanel alternates. The *SSH Access → Manage SSH Keys* page exists and holds no keys, which says nothing either way: cPanel shows that page from the plan's feature list whether or not the daemon can be reached. |
-| Terminal | **absent** — no tile. |
-| Cron Jobs | present. This is the one that matters most: it is both the backup mechanism below and a usable one-shot command line, as in 2 above. |
-| FTP | port 21 answers (Pure-FTPd, TLS offered). Explicit FTPS, then — **not SFTP**, which is carried over SSH and so is not available here. |
+| SSH | **port <port>**, key-only. The server offers `publickey,gssapi-keyex,gssapi-with-mic` and no password method, so a key must be authorised before anything works. |
+| Shell | cPanel **jailshell**, not bash. `echo $SHELL` claims `/bin/bash` and is wrong: `ps` says `jailshell` and the passwd entry is `/usr/local/cpanel/bin/jailshell`. 496 binaries are visible and `/home` lists only this account. |
+| PHP (CLI) | 8.1.35, with `pdo_mysql`, `mbstring`, `openssl`, `curl`, `gd`, `zlib`, `json`. `intl` is there too; nothing relies on it. |
+| Transfer | `tar` 1.30, `scp`, `sftp`. **No `rsync`** in the jail, which rules out rsync deployment — it needs the binary at both ends. |
+| Also present | `git`, `mysql`, `mysqldump`, `gzip`, `zip`, `unzip`, `crontab` |
+| Cron Jobs | present, and still the mechanism for the nightly backup |
+| FTP | port 21 (Pure-FTPd, TLS). Its certificate is the **server's**, `web01.example-host.net` — see *Getting a copy off the host*. |
+| Disk | the shared filesystem was **94% full** (637G of 709G). Not this account's quota, but worth watching: a full disk is how a backup silently stops being written. |
 
-Still unestablished, and each needs a look in that cPanel: the PHP version and
-its extension list (*MultiPHP Manager*, *Select PHP Version*), whether
-*Remote MySQL* will allow an outside address, whether *Git Version Control* is
-offered, and whether `mail()` delivers. If SSH is wanted, the hosting company support
-have to say whether it is enabled for the account, on what port, and whether
-it is key-only — it is not worth guessing at from outside, and a port sweep
-risks the firewall blocking the address you are working from.
+**Two traps when first connecting**, both hit here:
+
+- `~/.ssh/config` matching only an alias means `ssh user@realhost -p <port>`
+  ignores every setting in it, including `IdentityFile`, and fails with
+  `Permission denied (publickey)` while looking exactly like a key problem.
+  Put both names on the `Host` line.
+- cPanel's *Manage SSH Keys* has **Import** and **Generate**, and importing is
+  not authorising: the key list has a separate *Manage → Authorize* step, and
+  an imported-but-unauthorised key is rejected indistinguishably from an
+  absent one. `ssh -v` showing `Offering public key: …` followed by another
+  `Authentications that can continue` is the signature of exactly that.
+
+Still unestablished: whether the **web** PHP is the same 8.1.35 as the CLI
+(*MultiPHP Manager* will say, and the two are separate settings with separate
+`php.ini` files), whether *Remote MySQL* will allow an outside address, and
+whether `mail()` delivers.
+
+## Deploying over SSH
+
+`bin/deploy.sh` sends the committed tree to the host. It is **tar over SSH**
+rather than rsync, which is not in the jail.
+
+```bash
+bin/deploy.sh --host=esa --to=public_html/members          # report only
+bin/deploy.sh --host=esa --to=public_html/members --go \
+              --url=https://example.org/members/login.php  # send and verify
+```
+
+`--host` is best given as an alias in `~/.ssh/config`, so the port, user and
+key live in one place:
+
+```
+Host esa web01.example-host.net
+    HostName web01.example-host.net
+    Port <port>
+    User <account>
+    IdentityFile ~/.ssh/<yourkey>
+    IdentitiesOnly yes
+```
+
+`IdentitiesOnly` stops ssh offering every key the agent holds, which can
+exhaust the server's `MaxAuthTries` before it reaches the right one.
+
+Four things it does deliberately:
+
+- **It sends what git has committed**, plus `include/version.php`. The working
+  tree would include a file you were halfway through editing; `git archive`
+  alone would miss the version stamp, which is git-ignored and is the only
+  thing that tells the footer when the code changed.
+- **It sends nothing without `--go`.** The default is a report.
+- **It refuses a target that does not already hold `include/bootstrap.php`**,
+  unless `--init` says it is new. A `--to` of `public_html` with `--prune`
+  would otherwise delete a WordPress site.
+- **`--prune` is separate**, and lists what it would delete first. Stale files
+  matter — an orphaned `.php` from an older version still executes — but
+  deleting remote files should not be a side effect of an upload.
+  `include/local-paths.php` is never pruned; it belongs to the installation.
+
+Given `--url`, it then reads the deployed footer and compares the commit id
+with the one it just sent, which is what the footer is for: an upload that
+did not land is otherwise invisible.
 
 ## Upgrading an installation that already exists
 

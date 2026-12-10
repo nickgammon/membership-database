@@ -89,6 +89,8 @@ php bin/backup.php              # dated dump above the web root, oldest deleted
 php bin/backup.php --list      # what dumps are there now
 php bin/stamp_version.php      # write include/version.php for the footer's version line
 php bin/stamp_version.php --hook   # ...and re-stamp after every commit
+bin/pull_backup.sh --host=H --to=D # mirror the host's dumps here over FTPS
+bin/deploy.sh --host=H --to=P      # what would be deployed; --go sends it
 php bin/map_interests.php      # propose how the Access interests map; writes a review CSV
 php bin/import_access.php --wipe --admin=<username>   # load the Access register
 ```
@@ -936,26 +938,49 @@ originates from the IP their SPF record already authorises, so password resets d
 SPF/DKIM work. The accepted cost is that a WordPress compromise reaches the same filesystem,
 limited by a separate MySQL user, config above the document root, and not sharing their database.
 
-Consequences for any change made here: assume no shell, no installed binaries, and PHP extensions
-limited to the usual `pdo_mysql`, `mbstring`, `openssl`, `curl`, `gd`. The HHS
-`copy_hhs_stuff_TO_hhs.sh` script does not apply to a different host and account.
+The HHS `copy_hhs_stuff_TO_hhs.sh` script does not apply to a different host and account.
 
-**What that account actually has**, checked 8 December 2026 with cPanel access in hand, and in
-more detail under *What the society's host turned out to have* in INSTALL.md: cPanel on 2083, **no SSH**
-(22 and nine common alternates all silent), **no Terminal tile**, FTP on 21 with TLS, and **cron**.
+**What that account actually has**, measured on 10 December 2026 from inside it, and in more
+detail under *What the society's host turned out to have* in INSTALL.md:
 
-Three things follow, and they change what may be assumed here:
+| | |
+|---|---|
+| SSH | **port <port>**, key-only (`publickey`; no password authentication offered) |
+| Shell | cPanel **jailshell**, not bash — see below |
+| PHP (CLI) | 8.1.35, with `pdo_mysql`, `mbstring`, `openssl`, `curl`, `gd`, `zlib`, `json` |
+| Transfer | `tar` 1.30, `scp`, `sftp` — **no `rsync`** |
+| Also present | `git`, `mysql`, `mysqldump`, `gzip`, `zip`, `unzip`, `crontab` |
+| cPanel | 2083; FTP on 21 with TLS; cron; no Terminal tile |
 
-- **No SSH means no SFTP**, which is carried over SSH. Deployment is FTPS, cPanel File Manager, or
-  cPanel Git — not SFTP, whatever this file said before.
-- **Cron exists, so a one-shot command line exists.** A cron job scheduled a minute ahead, with
-  cPanel's output-email field set, runs a `bin/` script once and emails its transcript. That is
-  how `install_schema.php` gets run on a host with no shell. It does **not** work for
-  `make_admin.php`, which reads its password from standard input; and a password must never be put
-  in the cron command, which cPanel lists on screen and emails with every run.
-- **`exec()` is still assumed unavailable**, and cron does not change that. Whether a human can
-  get a command line and what PHP may do inside a web request are different switches. The label
-  printer stays HTML-and-CSS, and `import_access.php` stays a tool run by a person.
+The earlier note in this file that there was **no SSH** was true when written — 22 and nine common
+alternates were all silent, and the host opened <port> later on request. The firewall DROPs rather
+than refusing, so a closed port and a filtered one are indistinguishable from outside: scanning
+cannot answer "is it enabled", only the host can.
+
+Five things follow, and they change what may be assumed here:
+
+- **It is a jailed shell, and `$SHELL` lies about it.** `echo $SHELL` answers `/bin/bash`; the
+  process is `jailshell` and `/etc/passwd` says `/usr/local/cpanel/bin/jailshell`. 496 binaries
+  are visible and `/home` shows one entry, this account's. So **"the server does not have X" can
+  only ever mean "the jail does not show X"** — do not conclude anything about the machine from
+  in there. It also means a jailed neighbour cannot reach this account's files at all, which
+  limits, without removing, the shared-filesystem risk above.
+- **No `rsync`, because it is not in the jail**, and rsync needs the binary at both ends.
+  Deployment is therefore `bin/deploy.sh`, which is **tar over SSH**: one stream, one remote
+  extraction, so a dropped connection leaves either the old tree or the new one.
+- **A real command line exists now, so the cron-scheduled-a-minute-ahead trick is a fallback
+  rather than the only way.** `install_schema.php` and `make_admin.php` can simply be run —
+  which matters for `make_admin.php`, whose password comes from standard input and which
+  therefore never worked through cron at all. A password must still never appear in a cron
+  command, which cPanel displays and emails.
+- **`exec()` is still assumed unavailable in a web request.** `disable_functions` is empty and
+  `exec()` works from the CLI, but that is the CLI's php.ini, measured inside the jail; the web
+  SAPI is a different switch and its PHP version has not been confirmed either. The label
+  printer stays HTML-and-CSS and `import_access.php` stays a tool run by a person — and those
+  decisions never rested on `exec()` alone, since the jail has neither Inkscape nor qpdf.
+- **`intl` turns out to be present, and nothing should start relying on it.** The sorting uses
+  `strnatcasecmp` because an extension that happens to be installed today is not a promise, and
+  a host that loses it would otherwise silently change the order of every list.
 
 ## Not built, deliberately
 

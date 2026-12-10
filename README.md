@@ -610,6 +610,7 @@ schema/              the SQL, with {PREFIX} placeholders
 bin/                 command-line tools: install_schema, make_admin, demo_data,
                      backup (a dated dump above the web root, for cron),
                      pull_backup.sh (mirrors those dumps to another machine),
+                     deploy.sh (sends the committed tree to the host over SSH),
                      stamp_version (what the footer's version line reads),
                      map_interests (migration: proposes how the old Access
                      interests map onto a short list plus a note),
