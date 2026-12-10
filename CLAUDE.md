@@ -89,9 +89,9 @@ php bin/backup.php              # dated dump above the web root, oldest deleted
 php bin/backup.php --list      # what dumps are there now
 php bin/stamp_version.php      # write include/version.php for the footer's version line
 php bin/stamp_version.php --hook   # ...and re-stamp after every commit
-bin/pull_backup.sh --host=H --to=D # mirror the host's dumps here over FTPS
+bin/pull_backup.sh             # mirror the host's dumps here over FTPS
 bin/deploy.sh                  # what would be deployed; --go sends it
-                               #   (host and path come from deploy.conf)
+                               #   (both read hosts and paths from local.conf)
 php bin/map_interests.php      # propose how the Access interests map; writes a review CSV
 php bin/import_access.php --wipe --admin=<username>   # load the Access register
 ```

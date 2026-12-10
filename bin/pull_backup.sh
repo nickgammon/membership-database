@@ -6,8 +6,12 @@
 # Pull the dumps that bin/backup.php writes on the live host down to this
 # machine, over FTPS, and keep the last few.
 #
-#   bin/pull_backup.sh --host=example.org --to=$HOME/backups/esa
-#   bin/pull_backup.sh --host=example.org --to=/srv/backups --dir=backups --keep=90
+#   bin/pull_backup.sh                                   # the everyday form
+#   bin/pull_backup.sh --host=example.org --to=/srv/backups --keep=90
+#
+# The bare form works because this installation's host and paths live in
+# **local.conf** in the project root, git-ignored, which bin/deploy.sh reads
+# too -- see the comments in it.  Arguments override the file.
 #
 # A backup that exists only on the server it came from protects you against
 # losing a table, not against losing the server.  This is the other half.
@@ -41,11 +45,29 @@ NETRC="$HOME/.esa-netrc"
 KEEP=30
 STALE=2
 
+# This installation's settings, if they have been written down.  Read before
+# the arguments, so an argument still wins.  The names are prefixed because
+# one file serves this script and bin/deploy.sh both.
+if [ -f "$(dirname "$0")/../local.conf" ]; then
+    . "$(dirname "$0")/../local.conf"
+    HOST=${PULL_HOST:-$HOST}
+    DIR=${PULL_DIR:-$DIR}
+    TO=${PULL_TO:-$TO}
+    NETRC=${PULL_NETRC:-$NETRC}
+    KEEP=${PULL_KEEP:-$KEEP}
+    STALE=${PULL_STALE:-$STALE}
+fi
+
 usage() {
     sed -n '6,20p' "$0" | sed 's/^# \{0,1\}//'
     echo
-    echo "  --host=   the live host name, as it appears in the netrc  (required)"
-    echo "  --to=     the local directory to keep the dumps in        (required)"
+    echo "  Settings come from local.conf in the project root if it exists:"
+    echo "      PULL_HOST=  PULL_DIR=  PULL_TO=  PULL_KEEP=  PULL_STALE="
+    echo "      PULL_NETRC= (default ~/.esa-netrc)"
+    echo "  Arguments override it:"
+    echo
+    echo "  --host=   the live host name, as it appears in the netrc"
+    echo "  --to=     the local directory to keep the dumps in"
     echo "  --dir=    the directory on the host; omit if the FTP account is"
     echo "            rooted at the dumps already"
     echo "  --netrc=  credentials file (default ~/.esa-netrc)"
@@ -68,7 +90,11 @@ for a in "$@"; do
     esac
 done
 
-[ -n "$HOST" ] && [ -n "$TO" ] || usage
+if [ -z "$HOST" ] || [ -z "$TO" ]; then
+    echo "No host or destination: write local.conf, or pass --host= and --to=." >&2
+    echo >&2
+    usage
+fi
 
 # Not configured yet is not a failure: this says so once a run, which is its
 # own reminder, rather than mailing an error every day or exiting 0 in silence

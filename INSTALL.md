@@ -396,15 +396,21 @@ whether `mail()` delivers.
 `bin/deploy.sh` sends the committed tree to the host. It is **tar over SSH**
 rather than rsync, which is not in the jail.
 
-Write this installation's settings into **`deploy.conf`** in the project root
+Write this installation's settings into **`local.conf`** in the project root
 once, and the everyday commands take no arguments at all:
 
 ```
-# deploy.conf -- git-ignored, like include/local-paths.php
-HOST=esa
-TO=public_html/members
-URL=https://example.org/members/login.php
+# local.conf -- git-ignored, like include/local-paths.php
+DEPLOY_HOST=esa
+DEPLOY_TO=public_html/members
+DEPLOY_URL=https://example.org/members/login.php
 ```
+
+The same file carries the backup mirror's settings — `PULL_HOST`, `PULL_TO`
+and the rest, further down this file — so that "where are this copy's
+settings" has one answer rather than one per script. Nothing secret goes in
+it: the ssh port, user and key are in `~/.ssh/config`, and the FTPS password
+is in the netrc.
 
 ```bash
 bin/deploy.sh          # report: what would be sent, and anything stale there
@@ -544,13 +550,21 @@ losing the server. `bin/pull_backup.sh` is the other half: it runs on a
 machine of yours, mirrors whatever dumps are on the host over FTPS, and keeps
 the last `--keep` of them.
 
+With its settings in `local.conf` (`PULL_HOST`, `PULL_DIR`, `PULL_TO`,
+`PULL_KEEP`, and `PULL_NETRC` if the credentials are not in
+`~/.esa-netrc`), it needs no arguments — which is what makes it usable by
+hand six months from now, not just from cron:
+
 ```bash
-bin/pull_backup.sh --host=example.org --to=$HOME/backups/esa --keep=180
+bin/pull_backup.sh
 ```
 
 ```
-30 3 * * *  /path/to/bin/pull_backup.sh --host=example.org --to=$HOME/backups/esa --keep=180
+30 3 * * *  /path/to/bin/pull_backup.sh
 ```
+
+Arguments still override the file: `--host=`, `--dir=`, `--to=`, `--keep=`,
+`--stale=`, `--netrc=`.
 
 Run it after the host's own job, and keep more copies here than there: depth
 is what the offsite copy is for.

@@ -9,7 +9,7 @@
 #   bin/deploy.sh --go     # send it
 #
 # Those work because this installation's host, path and verification URL live
-# in **deploy.conf** in the project root, which is git-ignored -- the same
+# in **local.conf** in the project root, which is git-ignored -- the same
 # arrangement as include/local-paths.php, and for the same reason: they belong
 # to one installation, not to the application.  Without that file, pass
 # --host= and --to= instead.  A command nobody can remember in six months is
@@ -47,19 +47,23 @@ set -eu
 HOST=''; TO=''; URL=''; GO=0; PRUNE=0; INIT=0
 
 # This installation's settings, if they have been written down.  Read before
-# the arguments, so an argument still wins.
-if [ -f "$(dirname "$0")/../deploy.conf" ]; then
-    . "$(dirname "$0")/../deploy.conf"
+# the arguments, so an argument still wins.  The names are prefixed because
+# one file serves both scripts.
+if [ -f "$(dirname "$0")/../local.conf" ]; then
+    . "$(dirname "$0")/../local.conf"
+    HOST=${DEPLOY_HOST:-}
+    TO=${DEPLOY_TO:-}
+    URL=${DEPLOY_URL:-}
 fi
 
 usage() {
     echo "usage: bin/deploy.sh [--go] [--prune] [--init]"
     echo "       bin/deploy.sh --host=<ssh host> --to=<remote path> [...]"
     echo
-    echo "  Settings come from deploy.conf in the project root if it exists,"
+    echo "  Settings come from local.conf in the project root if it exists,"
     echo "  so the everyday form is 'bin/deploy.sh' to look and '--go' to send."
-    echo "  Arguments override it.  deploy.conf is git-ignored and holds:"
-    echo "      HOST=<ssh host>   TO=<remote path>   URL=<page to verify>"
+    echo "  Arguments override it.  local.conf is git-ignored and holds:"
+    echo "      DEPLOY_HOST=<ssh host>  DEPLOY_TO=<path>  DEPLOY_URL=<page>"
     echo
     echo "  --host=   ssh destination; an alias from ~/.ssh/config is ideal"
     echo "  --to=     path on the host, relative to the login directory"
@@ -84,7 +88,7 @@ for a in "$@"; do
 done
 
 if [ -z "$HOST" ] || [ -z "$TO" ]; then
-    echo "No host or path: write deploy.conf, or pass --host= and --to=." >&2
+    echo "No host or path: write local.conf, or pass --host= and --to=." >&2
     echo >&2
     usage
 fi

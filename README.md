@@ -697,7 +697,7 @@ logs the detail.
 
 ## Deploying a change
 
-Two commands, and `deploy.conf` in the project root holds which host and path
+Two commands, and `local.conf` in the project root holds which host and path
 this copy belongs to, so neither needs arguments:
 
 ```bash
@@ -706,7 +706,7 @@ bin/deploy.sh --go     # send it, then read the footer back to prove it landed
 ```
 
 It sends what git has committed, never the working tree, and leaves
-`include/local-paths.php` and `deploy.conf` alone — both describe the
+`include/local-paths.php` and `local.conf` alone — both describe the
 installation rather than the application. If a schema file was added, follow
 with `ssh <host> 'cd <path> && php bin/install_schema.php'`. `bin/deploy.sh
 --help` explains the rest; INSTALL.md has the setup, including the
