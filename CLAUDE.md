@@ -776,9 +776,14 @@ the question is nearly always "what happened to this person" and that spans six
 tables whose own ids are no help.
 
 **A value typed on several lines keeps them, and is drawn as one bordered
-block.** `auditValue()` used to collapse all whitespace, which made the postal
-address — the commonest multi-line value and the one most worth reading —
-the least readable thing on the page. The row is also a flex row rather than
+block — and so is an address on a single line.** `auditValue()` used to
+collapse all whitespace, which made the postal address — the commonest
+multi-line value and the one most worth reading — the least readable thing on
+the page. Deciding by "does it contain a newline" was then not enough either:
+three addresses in the society's register were entered on one line, and
+drawing those as a run of text hid a fact worth seeing, since they print on a
+label the same way. So the contact type's **`Kind`** decides, not the
+`Description`, which is free text and may be renamed. The row is also a flex row rather than
 inline text: inline, a value too long for the line wrapped back under the
 field's *name*, so the name read as part of the value. Both are in `audit.php`
 and `.audit-fields` in the stylesheet; `hebr()` is not used here because

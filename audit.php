@@ -130,6 +130,37 @@ $whoDidThings = Database::fetchAll(
 );
 $hasCli = Database::exists(CHANGE_TABLE, '`user_id` IS NULL');
 
+// ---------------------------------------------------------------------------
+// Which of the contact details on this page are addresses
+// ---------------------------------------------------------------------------
+// An address is shown as a block whether or not it was typed on more than one
+// line.  Deciding that by "does it contain a newline" was not enough: three
+// addresses in this register were entered on a single line, and showing those
+// as a run of text hid the fact -- which is worth seeing, because they print
+// on a label the same way.  The Kind is what says this is an address; the
+// contact type's Description is free text and may be renamed to anything.
+$addressTypes = [];
+foreach ($rows as $r) {
+    if ((string) $r['entity_table'] !== CONTACT_TABLE) {
+        continue;
+    }
+    $snapshot = ChangeLog::decode($r['after_json'] ?? null)
+              + ChangeLog::decode($r['before_json'] ?? null);
+    if (isset($snapshot['Contact_Type_ID'])) {
+        $addressTypes[(int) $snapshot['Contact_Type_ID']] = false;
+    }
+}
+if ($addressTypes !== []) {
+    foreach (Database::fetchList(
+                 'SELECT `Contact_Type_ID` FROM `' . CONTACT_TYPE_TABLE . '`
+                   WHERE `Kind` = \'address\'
+                     AND `Contact_Type_ID` IN ('
+                   . implode(',', array_map('intval', array_keys($addressTypes))) . ')')
+             as $typeId) {
+        $addressTypes[(int) $typeId] = true;
+    }
+}
+
 // Everybody the history says something about, for the Member filter.  This is
 // `member_id`, not `user_id`: who the change concerned rather than who made
 // it, which is the question the column exists to answer.
@@ -238,23 +269,27 @@ function whatAbout(array $row): string
 
 
 /** A value as it should read in the log: visibly empty when it is empty. */
-function auditValue(string $value): string
+function auditValue(string $value, bool $asBlock = false): string
 {
     // A postal address is the common multi-line value here, and flattening it
     // made the one field most worth reading the least readable -- four lines
     // run together, with any wrap landing under the field's name instead of
-    // under the value.  So a value that was typed on several lines keeps them
-    // and is drawn as one block; everything else stays inline, because a
-    // bordered box round a date would be noise.
-    $multiline = preg_match('/\R/', $value) === 1;
+    // under the value.  A value with lines in it keeps them and is drawn as
+    // one block; so is anything the caller says is an address, even on a
+    // single line, because that is a fact about the data worth seeing rather
+    // than hiding.  Everything else stays inline: a box round a date would be
+    // noise.
+    $hasLines = preg_match('/\R/', $value) === 1;
 
-    if (!$multiline) {
-        $value = trim(preg_replace('/\s+/', ' ', $value) ?? $value);
-    } else {
+    if ($hasLines) {
         // Trailing blanks and CRLF come in from textareas; the lines
         // themselves are left exactly as they were typed.
         $value = trim(preg_replace('/[ \t]+(\R)/', '$1', lf($value)) ?? $value);
+    } else {
+        $value = trim(preg_replace('/\s+/', ' ', $value) ?? $value);
     }
+
+    $block = $hasLines || $asBlock;
 
     if ($value === '') {
         return '<span class="audit-empty">empty</span>';
@@ -263,7 +298,7 @@ function auditValue(string $value): string
         $value = rtrim(mb_substr($value, 0, 120)) . '…';
     }
 
-    return $multiline
+    return $block
         ? '<span class="audit-value audit-block">' . he($value) . '</span>'
         : '<span class="audit-value">' . he($value) . '</span>';
 }
@@ -380,6 +415,12 @@ Page::top('Audit', '', 'wide');
       $before = ChangeLog::decode($r['before_json']);
       $after  = ChangeLog::decode($r['after_json']);
       $op     = (string) $r['op'];
+
+      // Is this entry's `Contact` column an address?  Only the contact table
+      // has one, and only its Kind can say; see $addressTypes above.
+      $typeId  = (int) ($after['Contact_Type_ID'] ?? $before['Contact_Type_ID'] ?? 0);
+      $isAddress = (string) $r['entity_table'] === CONTACT_TABLE
+                && ($addressTypes[$typeId] ?? false);
     ?>
     <tr class="audit-<?= he($op) ?>">
       <td class="date" title="<?= he((string) $r['when']) ?>">
@@ -421,9 +462,10 @@ Page::top('Audit', '', 'wide');
                     // the first value renders as a space, which indents a
                     // bordered block away from the column it belongs to.
                   ?>
+                  <?php $block = $isAddress && $column === 'Contact'; ?>
                   <span class="audit-values"><?php if (ChangeLog::readableBy($column)): ?><?=
-                    auditValue($was) ?> <span class="audit-arrow">&rarr;</span> <?=
-                    auditValue($now) ?><?php else: ?><span class="audit-empty"><?=
+                    auditValue($was, $block) ?> <span class="audit-arrow">&rarr;</span> <?=
+                    auditValue($now, $block) ?><?php else: ?><span class="audit-empty"><?=
                     he(ChangeLog::WITHHELD) ?></span><?php endif; ?></span>
                 </li>
               <?php endforeach; ?>
@@ -447,7 +489,8 @@ Page::top('Audit', '', 'wide');
               <?php foreach ($snapshot as $column => $value): ?>
                 <li>
                   <span class="audit-field"><?= he($column) ?></span>
-                  <span class="audit-values"><?= auditValue((string) $value) ?></span>
+                  <span class="audit-values"><?=
+                      auditValue((string) $value, $isAddress && $column === 'Contact') ?></span>
                 </li>
               <?php endforeach; ?>
             </ul>
