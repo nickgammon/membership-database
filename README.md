@@ -501,9 +501,18 @@ Three things worth knowing:
   The one gap it cannot cover is the same as the change history's: a write made
   directly in the database.
 
+**An entry's detail stores a member number, and the page turns it into a name.**
+"Member 21: family name" is what gets written, and that is right in the record:
+a name moves — the entry above is somebody correcting one — while a number does
+not. So the name is looked up when the page is drawn, which means entries
+written before this existed get it too, and the number is still there in the
+link's tooltip. Clicking it opens that member.
+
 Where an entry names a member who is no longer in the register, it says so and
 gives the id: the log outlives the record on purpose, since what a member did
-before they were deleted is exactly what somebody later wants to look up.
+before they were deleted is exactly what somebody later wants to look up. A
+number in a detail with nobody behind it stays as the words that were stored,
+for the same reason.
 
 **An import is the one thing that can make that id mislead, and
 `bin/trim_activity.php` is the answer to it.** `import_access.php --wipe`

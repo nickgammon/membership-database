@@ -156,6 +156,43 @@ $whoAppears = Database::fetchAll(
 $hasCli = Database::exists(AUDIT_TABLE, '`Remote_IP` = \'cli\'');
 $oldest = Database::fetchColumn('SELECT MIN(`Audit_Date`) FROM `' . AUDIT_TABLE . '`');
 
+// ---------------------------------------------------------------------------
+// The members the details on this page mention
+// ---------------------------------------------------------------------------
+// A detail says "Member 21: family name" rather than naming anybody, and that
+// is right in the stored record: a name moves -- this very entry is somebody
+// correcting one -- and an id does not.  So the name is looked up for the
+// page instead, which also means the twelve entries already written get it.
+//
+// Reading the ids out of the text is the only way: `Member_ID` on the row is
+// who *acted*, and this log has no column for who it was about.  Every writer
+// spells it "member <id>", so one pattern finds them all; see the detail
+// strings in member.php and Auth.php.
+// The whole phrase is captured, not just the number, so that an id with no
+// member behind it can be left exactly as it was written.
+const MENTIONS = '/\b(member\s+(\d+))\b/i';
+
+$mentioned = [];
+foreach ($rows as $r) {
+    if (preg_match_all(MENTIONS, (string) ($r['Detail'] ?? ''), $m)) {
+        foreach ($m[2] as $id) {
+            $mentioned[(int) $id] = true;
+        }
+    }
+}
+
+$mentionedNames = [];
+if ($mentioned !== []) {
+    $ids = array_keys($mentioned);
+    $mentionedNames = Database::fetchPairs(
+        'SELECT `Member_ID`,
+                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(`Given_Name`, \'\'), \' \',
+                                            COALESCE(`Family_Name`, \'\'))), \'\'),
+                         NULLIF(TRIM(`Organisation`), \'\'))
+           FROM `' . MEMBER_TABLE . '`
+          WHERE `Member_ID` IN (' . implode(',', array_map('intval', $ids)) . ')');
+}
+
 
 /** This page with one filter changed. */
 function activityUrl(array $changes = []): string
@@ -211,6 +248,49 @@ function whoActed(array $row): string
     }
     return (string) $row['Remote_IP'] === 'cli' ? 'command line' : 'nobody signed in';
 }
+
+/**
+ * The detail broken into pieces, so a member it mentions can be a link.
+ *
+ * Returns a list of segments, each either ['text' => string] or
+ * ['id' => int, 'name' => string].  **Pieces rather than HTML, deliberately:**
+ * there are no pre-built-HTML exceptions in this application, and the detail
+ * is text a person typed as often as not.  The template escapes each piece.
+ *
+ * An id with no name behind it is left as the words that were stored.  The
+ * member has gone, and inventing anything there would be worse than the id.
+ */
+function detailParts(?string $detail, array $names): array
+{
+    $detail = (string) $detail;
+    if ($detail === '') {
+        return [];
+    }
+
+    // Two capture groups, so the split yields three entries per match:
+    // the text before it, the phrase, and the id inside the phrase.
+    $bits  = preg_split(MENTIONS, $detail, -1, PREG_SPLIT_DELIM_CAPTURE);
+    $parts = [];
+    foreach ($bits as $i => $piece) {
+        if ($i % 3 === 2) {
+            continue;                       // the id, already read from the phrase
+        }
+        if ($i % 3 === 0) {
+            if ($piece !== '') {
+                $parts[] = ['text' => $piece];
+            }
+            continue;
+        }
+        $id = (int) preg_replace('/\D+/', '', $piece);
+        if (isset($names[$id]) && (string) $names[$id] !== '') {
+            $parts[] = ['id' => $id, 'name' => (string) $names[$id]];
+        } else {
+            $parts[] = ['text' => $piece];  // as written: there is nobody to name
+        }
+    }
+    return $parts;
+}
+
 
 Page::top('Activity', '', 'wide');
 ?>
@@ -343,7 +423,20 @@ Page::top('Activity', '', 'wide');
       <td>
         <span class="badge"><?= he(Activity::label($ev)) ?></span>
       </td>
-      <td><?= he((string) ($r['Detail'] ?? '')) ?></td>
+      <?php
+        // Echoed in one block rather than laid out across lines: a newline
+        // between the pieces would show as a space before the colon in
+        // "Marjorie Haldane: family name".
+      ?>
+      <td><?php foreach (detailParts($r['Detail'] ?? null, $mentionedNames) as $part) {
+              if (isset($part['id'])) {
+                  echo '<a href="member.php?id=', (int) $part['id'],
+                       '" title="member ', (int) $part['id'], '">',
+                       he($part['name']), '</a>';
+              } else {
+                  echo he($part['text']);
+              }
+          } ?></td>
       <td class="ip">
         <?= he((string) $r['Remote_IP'] === 'cli' ? 'command line' : (string) $r['Remote_IP']) ?>
       </td>

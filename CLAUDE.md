@@ -702,6 +702,19 @@ link turns "show me the refused sign-ins" into every entry there is, which is
 the silently-widened selection warned about under **Choosing who**, and worse
 here because the wrong number is evidence.
 
+**A detail stores a member number; the page resolves it to a name.** Every
+writer spells it `member <id>` — see the `Auth::audit()` calls in `member.php`
+and `Auth.php` — so `activity.php` reads the ids out of the details on the page,
+looks the names up in one query, and renders each as a link. Storing the number
+rather than the name is deliberate and should stay that way: a name moves, and
+the commonest such entry is somebody correcting one. Resolving at render time
+also means entries written before the page existed are named too.
+
+`detailParts()` returns **pieces, not HTML** — `['text' => …]` or
+`['id' => …, 'name' => …]` — and the template escapes each one. That keeps the
+`he()`-everything rule intact, and is the pattern to copy rather than adding a
+helper that builds markup.
+
 **An id outlives the member, and an import can hand it to somebody else.**
 There is no foreign key from `esa_audit` to the member table, deliberately: what
 a member did before they were deleted is exactly what gets looked up later, so
