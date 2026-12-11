@@ -411,11 +411,16 @@ Page::top('Activity', '', 'wide');
         <?= he(showDate(substr((string) $r['Audit_Date'], 0, 10))) ?>
         <span class="audit-time"><?= he(date('g:ia', strtotime((string) $r['Audit_Date']))) ?></span>
       </td>
+      <?php
+        // No "only this person" link here, unlike audit.php: the Who filter
+        // above is a dropdown of everybody who appears in the log, so a link
+        // per row would be a second way to do the same thing.  On audit.php
+        // the equivalent link filters by who the change was *about*, which
+        // has no dropdown, so it stays there.
+      ?>
       <td>
         <?php if ($r['Member_ID'] !== null && trim((string) $r['Who_Name'] . (string) $r['Who_Org']) !== ''): ?>
           <a href="member.php?id=<?= (int) $r['Member_ID'] ?>"><?= he(whoActed($r)) ?></a>
-          <a class="audit-only" href="<?= he(activityUrl(['who' => (int) $r['Member_ID'], 'page' => null])) ?>"
-             title="Only this person's activity">only</a>
         <?php else: ?>
           <span class="hint-inline"><?= he(whoActed($r)) ?></span>
         <?php endif; ?>

@@ -689,6 +689,13 @@ is explained rather than merely puzzling — a safeguard that only works if
 somebody can read it. **Adding an `Auth::audit()` event therefore means giving
 it a label in `Activity`**, or it shows as tidied-up snake case.
 
+The two pages look alike and one difference is deliberate: **`audit.php` has a
+per-row "only" link and `activity.php` does not.** On `audit.php` it filters by
+who the change was *about*, which has no dropdown and is otherwise unreachable.
+On `activity.php` the only thing to filter by is who acted, and the *Who*
+dropdown already lists everybody who appears in the log, so a link per row was
+a second way to do the same thing. Do not add it back for symmetry.
+
 `activity.php` needs **administer**, where `audit.php` needs editing: the rows
 carry attempted usernames from failed sign-ins and lock-outs, and the login
 panel is administrators-only on purpose. Two rules in it are load-bearing.
