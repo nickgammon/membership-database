@@ -39,6 +39,7 @@ $page = max(1, reqInt('page') ?? 1);
 $from     = getStr('from') !== '' ? getStr('from') : null;
 $to       = getStr('to')   !== '' ? getStr('to')   : null;
 $who      = getStr('who');
+$about    = reqInt('member');
 $family   = getStr('family');
 $event    = getStr('event');
 
@@ -104,6 +105,14 @@ if ($who === 'cli') {
     $where[]  = 'a.`Member_ID` = ?';
     $params[] = (int) $who;
 }
+if ($about !== null) {
+    // Which member the entry is ABOUT, as opposed to who did it.  The test
+    // lives in Activity, where the same convention names the member in the
+    // Detail column; see "Which member an entry is about" there.
+    [$clause, $args] = Activity::aboutSql($about);
+    $where[] = str_replace('`Detail`', 'a.`Detail`', $clause);
+    $params  = array_merge($params, $args);
+}
 if ($event !== '') {
     $where[]  = 'a.`Event` = ?';
     $params[] = $event;
@@ -157,6 +166,51 @@ $hasCli = Database::exists(AUDIT_TABLE, '`Remote_IP` = \'cli\'');
 $oldest = Database::fetchColumn('SELECT MIN(`Audit_Date`) FROM `' . AUDIT_TABLE . '`');
 
 // ---------------------------------------------------------------------------
+// Everybody the log says something ABOUT, for the Member filter
+// ---------------------------------------------------------------------------
+// Read out of the details, since there is no column for it; the ids are
+// narrowed in SQL first so only details that mention somebody come back.
+// That is a scan, and it is affordable because this log holds one row per
+// deliberate act rather than one per request -- a few thousand over a
+// society's lifetime.  If it ever is not, the answer is a column on the
+// table, not a cleverer query.
+$aboutIds = [];
+foreach (Database::fetchList(
+             'SELECT `Detail` FROM `' . AUDIT_TABLE . '`
+               WHERE `Detail` LIKE \'%member %\'') as $detail) {
+    foreach (Activity::mentionedIds($detail) as $id) {
+        $aboutIds[$id] = true;
+    }
+}
+// An id arriving in the query string is offered too, even with nothing behind
+// it, so the dropdown shows what is being filtered on rather than reading
+// "Anybody" over an empty table.
+if ($about !== null) {
+    $aboutIds[$about] = true;
+}
+
+$aboutAppears = [];
+if ($aboutIds !== []) {
+    $aboutAppears = Database::fetchPairs(
+        'SELECT `Member_ID`,
+                COALESCE(NULLIF(TRIM(CONCAT(COALESCE(`Given_Name`, \'\'), \' \',
+                                            COALESCE(`Family_Name`, \'\'))), \'\'),
+                         NULLIF(TRIM(`Organisation`), \'\')) AS `Name`
+           FROM `' . MEMBER_TABLE . '`
+          WHERE `Member_ID` IN ('
+              . implode(',', array_map('intval', array_keys($aboutIds))) . ')');
+
+    // A member who has gone keeps their place in the list: the entries about
+    // them are still there, and are often the ones somebody is looking for.
+    foreach (array_keys($aboutIds) as $id) {
+        if (!isset($aboutAppears[$id])) {
+            $aboutAppears[$id] = 'member ' . $id . ', no longer in the register';
+        }
+    }
+    uasort($aboutAppears, 'strnatcasecmp');
+}
+
+// ---------------------------------------------------------------------------
 // The members the details on this page mention
 // ---------------------------------------------------------------------------
 // A detail says "Member 21: family name" rather than naming anybody, and that
@@ -168,16 +222,10 @@ $oldest = Database::fetchColumn('SELECT MIN(`Audit_Date`) FROM `' . AUDIT_TABLE 
 // who *acted*, and this log has no column for who it was about.  Every writer
 // spells it "member <id>", so one pattern finds them all; see the detail
 // strings in member.php and Auth.php.
-// The whole phrase is captured, not just the number, so that an id with no
-// member behind it can be left exactly as it was written.
-const MENTIONS = '/\b(member\s+(\d+))\b/i';
-
 $mentioned = [];
 foreach ($rows as $r) {
-    if (preg_match_all(MENTIONS, (string) ($r['Detail'] ?? ''), $m)) {
-        foreach ($m[2] as $id) {
-            $mentioned[(int) $id] = true;
-        }
+    foreach (Activity::mentionedIds($r['Detail'] ?? null) as $id) {
+        $mentioned[$id] = true;
     }
 }
 
@@ -201,6 +249,7 @@ function activityUrl(array $changes = []): string
         'from'   => getStr('from') ?: null,
         'to'     => getStr('to') ?: null,
         'who'    => getStr('who') ?: null,
+        'member' => reqInt('member'),
         'family' => getStr('family') ?: null,
         'event'  => getStr('event') ?: null,
         'page'   => reqInt('page'),
@@ -269,7 +318,7 @@ function detailParts(?string $detail, array $names): array
 
     // Two capture groups, so the split yields three entries per match:
     // the text before it, the phrase, and the id inside the phrase.
-    $bits  = preg_split(MENTIONS, $detail, -1, PREG_SPLIT_DELIM_CAPTURE);
+    $bits  = preg_split(Activity::MENTIONS, $detail, -1, PREG_SPLIT_DELIM_CAPTURE);
     $parts = [];
     foreach ($bits as $i => $piece) {
         if ($i % 3 === 2) {
@@ -335,6 +384,19 @@ Page::top('Activity', '', 'wide');
         <?php endif; ?>
       </select>
     </p>
+    <?php if ($aboutAppears !== []): ?>
+      <p>
+        <label for="member">Member</label>
+        <select id="member" name="member">
+          <option value="">Anybody</option>
+          <?php foreach ($aboutAppears as $id => $name): ?>
+            <option value="<?= (int) $id ?>"<?= $about === (int) $id ? ' selected' : '' ?>>
+              <?= he((string) $name) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </p>
+    <?php endif; ?>
     <p>
       <label for="family">Kind</label>
       <select id="family" name="family">

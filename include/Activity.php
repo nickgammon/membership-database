@@ -168,4 +168,55 @@ class Activity
     {
         return self::FAMILIES[$family][1] ?? [];
     }
+
+
+    // -----------------------------------------------------------------
+    // Which member an entry is about
+    // -----------------------------------------------------------------
+    //
+    // `Member_ID` on an event-log row is who **acted**.  Who it was **about**
+    // is in the detail, because this log has no column for it -- unlike the
+    // change history, which has `member_id` for exactly this question.
+    //
+    // Every writer spells it `member <id>`: see the `Auth::audit()` calls in
+    // member.php and Auth.php.  That convention is held in one place here and
+    // used for two things -- naming the member on the page, and filtering by
+    // them -- so the two cannot disagree about what a detail refers to.
+    //
+    // **The convention is self-policing, which is why reading the text is
+    // acceptable.** A writer that spelled it differently would fail visibly:
+    // the name would stop resolving in the Detail column, on screen, in the
+    // same release that broke the filter. A silent filter is the thing to
+    // fear, and this is not one.
+
+    /** The pattern: the whole phrase, then the id inside it. */
+    public const MENTIONS = '/\b(member\s+(\d+))\b/i';
+
+
+    /** Every member id a detail refers to, in the order written. */
+    public static function mentionedIds(?string $detail): array
+    {
+        if (!preg_match_all(self::MENTIONS, (string) $detail, $m)) {
+            return [];
+        }
+        return array_map('intval', $m[2]);
+    }
+
+
+    /**
+     * "This entry is about member N": the SQL and its parameters.
+     *
+     * Two patterns rather than one, because the id is followed by a colon in
+     * some details and ends the sentence in others.  Both are bounded, so
+     * member 21 does not match member 210 -- which a bare `LIKE '%member 21%'`
+     * would, and would be the silently-widened selection warned about in
+     * CLAUDE.md.
+     */
+    public static function aboutSql(int $memberId): array
+    {
+        return [
+            '(`Detail` LIKE ? OR `Detail` LIKE ?)',
+            ['%member ' . $memberId . ':%', '%member ' . $memberId],
+        ];
+    }
 }

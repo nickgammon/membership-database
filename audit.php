@@ -130,6 +130,31 @@ $whoDidThings = Database::fetchAll(
 );
 $hasCli = Database::exists(CHANGE_TABLE, '`user_id` IS NULL');
 
+// Everybody the history says something about, for the Member filter.  This is
+// `member_id`, not `user_id`: who the change concerned rather than who made
+// it, which is the question the column exists to answer.
+$aboutAppears = Database::fetchPairs(
+    'SELECT DISTINCT a.`member_id`,
+            COALESCE(NULLIF(TRIM(CONCAT(COALESCE(m.`Given_Name`, \'\'), \' \',
+                                        COALESCE(m.`Family_Name`, \'\'))), \'\'),
+                     NULLIF(TRIM(m.`Organisation`), \'\')) AS `Name`
+       FROM `' . CHANGE_TABLE . '` a
+       LEFT JOIN `' . MEMBER_TABLE . '` m ON m.`Member_ID` = a.`member_id`
+      WHERE a.`member_id` IS NOT NULL');
+
+// Offered even when the member has gone, or when the id came in the query
+// string with nothing behind it: the entries are what somebody is after, and
+// a dropdown reading "Anybody" over a filtered table would be a lie.
+if ($memberId !== null && !isset($aboutAppears[$memberId])) {
+    $aboutAppears[$memberId] = null;
+}
+foreach ($aboutAppears as $id => $name) {
+    if ((string) $name === '') {
+        $aboutAppears[$id] = 'member ' . $id . ', no longer in the register';
+    }
+}
+uasort($aboutAppears, 'strnatcasecmp');
+
 $oldest = Database::fetchColumn('SELECT MIN(`when`) FROM `' . CHANGE_TABLE . '`');
 
 
@@ -272,6 +297,19 @@ Page::top('Audit', '', 'wide');
         <?php endif; ?>
       </select>
     </p>
+    <?php if ($aboutAppears !== []): ?>
+      <p>
+        <label for="member">Member</label>
+        <select id="member" name="member">
+          <option value="">Anybody</option>
+          <?php foreach ($aboutAppears as $id => $name): ?>
+            <option value="<?= (int) $id ?>"<?= $memberId === (int) $id ? ' selected' : '' ?>>
+              <?= he((string) $name) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </p>
+    <?php endif; ?>
     <p>
       <label for="table">What</label>
       <select id="table" name="table">
@@ -297,13 +335,6 @@ Page::top('Audit', '', 'wide');
       <a class="clear" href="audit.php">Clear</a>
     </p>
   </div>
-  <?php if ($memberId !== null): ?>
-    <input type="hidden" name="member" value="<?= (int) $memberId ?>">
-    <p class="hint">
-      Showing one member only.
-      <a href="<?= he(auditUrl(['member' => null, 'page' => null])) ?>">Show everybody</a>
-    </p>
-  <?php endif; ?>
 </form>
 
 <p class="count">
@@ -354,10 +385,8 @@ Page::top('Audit', '', 'wide');
           <?php if ($who !== ''): ?>
             <a href="member.php?id=<?= (int) $r['member_id'] ?>"><?= he($who) ?></a>
           <?php else: ?>
-            <span class="hint-inline">deleted member <?= (int) $r['member_id'] ?></span>
+            <span class="hint-inline">member <?= (int) $r['member_id'] ?>, no longer in the register</span>
           <?php endif; ?>
-          <a class="audit-only" href="<?= he(auditUrl(['member' => (int) $r['member_id'], 'page' => null])) ?>"
-             title="Only this member's changes">only</a>
         <?php endif; ?>
       </td>
       <td class="audit-change">

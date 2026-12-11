@@ -689,12 +689,15 @@ is explained rather than merely puzzling — a safeguard that only works if
 somebody can read it. **Adding an `Auth::audit()` event therefore means giving
 it a label in `Activity`**, or it shows as tidied-up snake case.
 
-The two pages look alike and one difference is deliberate: **`audit.php` has a
-per-row "only" link and `activity.php` does not.** On `audit.php` it filters by
-who the change was *about*, which has no dropdown and is otherwise unreachable.
-On `activity.php` the only thing to filter by is who acted, and the *Who*
-dropdown already lists everybody who appears in the log, so a link per row was
-a second way to do the same thing. Do not add it back for symmetry.
+**Both pages answer two questions about people, and both filters are
+dropdowns.** Who *did* it — *Changed by* on `audit.php`, *Who* on
+`activity.php` — and who it was *about*, which is *Member* on both and uses
+the same `member=` parameter. Neither page has a per-row "only this person"
+link any more: those were a second way to reach a filter that is now in the
+filter row, and on the change history the link was the *only* way, which is
+why the hidden field and the "Showing one member only" hint went with it.
+Each list holds everybody who actually appears, plus whatever id arrived in
+the query string, so the dropdown never reads *Anybody* over a filtered table.
 
 `activity.php` needs **administer**, where `audit.php` needs editing: the rows
 carry attempted usernames from failed sign-ins and lock-outs, and the login
@@ -708,6 +711,18 @@ filter value matches nothing, never everything**: dropping it is how a stale
 link turns "show me the refused sign-ins" into every entry there is, which is
 the silently-widened selection warned about under **Choosing who**, and worse
 here because the wrong number is evidence.
+
+**On `activity.php` the *Member* filter reads the detail text, because there is
+no column for it.** `Activity::aboutSql()` is that test, and it is two bounded
+`LIKE`s rather than one loose pattern — a bare `'%member 21%'` would also match
+member 210, and a filter that quietly takes in more than it says is the
+silently-widened selection warned about under **Choosing who**. Reading text is
+acceptable here *only because the same convention names the member in the
+Detail column*: a writer that spelled it differently would stop resolving on
+screen in the same release that broke the filter, so the failure is visible
+rather than silent. A log big enough for the scan to hurt wants a real column
+on the table, not a cleverer query; `esa_db_audit` has had `member_id` from
+the start for exactly this question.
 
 **A detail stores a member number; the page resolves it to a name.** Every
 writer spells it `member <id>` — see the `Auth::audit()` calls in `member.php`

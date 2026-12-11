@@ -435,10 +435,13 @@ in, and the Setup lists too. Each entry keeps a snapshot of the row before and
 after, so an amendment reads as `Paid_Until: empty → 2027-06-30` and you can
 see what an address used to be.
 
-Filter by date range, by who made the change, by what kind of thing it was, or
-by whether it was an addition, an amendment or a removal. Clicking a name
-narrows the list to that person's changes; clicking *only* beside a member
-narrows it to everything that happened to them.
+Filter by date range, by what kind of thing it was, by whether it was an
+addition, an amendment or a removal, and by either of the two people an entry
+involves: **Changed by**, who made the change, and **Member**, who it was
+about. Those two answer quite different questions — "what has Margaret been
+editing" against "what has been done to this member's record" — and both are
+dropdowns listing everybody who actually appears, so a name with nothing
+behind it is never offered.
 
 Four things worth knowing:
 
@@ -472,10 +475,17 @@ history shows an editor that somebody's username was changed, but not to what.
 ### Activity: what people did
 
 The second view reads the other log, which `Auth::audit()` has been filling
-since the first day. Filter it by date, by person, by a single event, or by
-**kind** — a handful of families that answer questions somebody actually gets
-asked, the first of them being *Member details taken out*: every email list,
-label sheet and backup that left the system.
+since the first day. Filter it by date, by a single event, by **kind** — a
+handful of families that answer questions somebody actually gets asked, the
+first of them being *Member details taken out*: every email list, label sheet
+and backup that left the system — and by either person an entry involves:
+**Who** did it, and **Member**, who it was about.
+
+That second one is worth knowing about, because it is the quickest way to
+answer "has anything been done to this person's record, and by whom". It finds
+the entries that name a member — amendments, payments, a password set, a
+record deleted — and leaves out the ones that name nobody in particular, such
+as a sign-in or an email list of two hundred.
 
 Two kinds of entry carry a mark in the margin. **Refused** sign-ins — a wrong
 password, a lock-out, an account that has left — are the only sign you get that

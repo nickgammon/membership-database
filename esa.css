@@ -851,7 +851,6 @@ tr.audit-update td:first-child { box-shadow: inset 3px 0 0 var(--line); }
 
 /* "only" — narrow this to one member — sits beside their name and should not
    compete with it. */
-.audit-only { font-size: 0.75rem; color: var(--ink-soft); margin-left: 0.3rem; }
 
 /* The filter bar has six controls, more than the member list's, so it wraps
    as a row of its own rather than stacking each on a line. */
