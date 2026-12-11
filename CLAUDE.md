@@ -775,6 +775,15 @@ The columns are the Heidelberg `db_audit` table's, plus `member_id`, because
 the question is nearly always "what happened to this person" and that spans six
 tables whose own ids are no help.
 
+**A value typed on several lines keeps them, and is drawn as one bordered
+block.** `auditValue()` used to collapse all whitespace, which made the postal
+address — the commonest multi-line value and the one most worth reading —
+the least readable thing on the page. The row is also a flex row rather than
+inline text: inline, a value too long for the line wrapped back under the
+field's *name*, so the name read as part of the value. Both are in `audit.php`
+and `.audit-fields` in the stylesheet; `hebr()` is not used here because
+`white-space: pre-wrap` keeps the lines without putting markup in the value.
+
 **It is written from PHP, not from triggers**, and the reasons are worth keeping
 because triggers look like the obvious answer and HHS does use them:
 

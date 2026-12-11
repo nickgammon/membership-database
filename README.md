@@ -435,6 +435,9 @@ in, and the Setup lists too. Each entry keeps a snapshot of the row before and
 after, so an amendment reads as `Paid_Until: empty → 2027-06-30` and you can
 see what an address used to be.
 
+An address keeps the lines it was typed on and is shown as a bordered block, so
+the two versions of it can be read side by side and compared line for line.
+
 Filter by date range, by what kind of thing it was, by whether it was an
 addition, an amendment or a removal, and by either of the two people an entry
 involves: **Changed by**, who made the change, and **Member**, who it was

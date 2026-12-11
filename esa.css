@@ -800,11 +800,42 @@ table.audit td.date { white-space: nowrap; }
 .audit-change { width: 55%; }
 .audit-fields { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; }
 .audit-fields li + li { margin-top: 0.25rem; }
+
+/* The name of the field and its values are two columns, not one run of
+   inline text.  Inline, a value too long for the line wrapped back to the
+   left edge and carried on underneath the field's NAME, which read as
+   though the name were part of the value.  As a flex row the name is a
+   fixed column and everything that wraps stays inside the second one. */
+.audit-fields li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.4rem;
+}
 .audit-field {
-  display: inline-block;
-  min-width: 9rem;
+  flex: 0 0 9rem;
   color: var(--ink-soft);
   font-size: 0.8rem;
+}
+.audit-values {
+  flex: 1 1 12rem;
+  min-width: 0;             /* or a long unbroken value stops the column shrinking */
+  overflow-wrap: break-word;
+}
+.audit-value { vertical-align: top; }
+
+/* A value typed on several lines -- a postal address, nearly always -- is
+   shown as one block with its own edge, so the lines line up with each
+   other rather than with whatever happens to sit beside them.  pre-wrap
+   keeps the newlines the member typed and still wraps a line too long for
+   the column. */
+.audit-block {
+  display: inline-block;
+  white-space: pre-wrap;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
 }
 .audit-arrow { color: var(--ink-soft); }
 .audit-empty { color: var(--ink-soft); font-style: italic; }

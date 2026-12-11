@@ -240,15 +240,32 @@ function whatAbout(array $row): string
 /** A value as it should read in the log: visibly empty when it is empty. */
 function auditValue(string $value): string
 {
-    $value = trim(preg_replace('/\s+/', ' ', $value) ?? $value);
+    // A postal address is the common multi-line value here, and flattening it
+    // made the one field most worth reading the least readable -- four lines
+    // run together, with any wrap landing under the field's name instead of
+    // under the value.  So a value that was typed on several lines keeps them
+    // and is drawn as one block; everything else stays inline, because a
+    // bordered box round a date would be noise.
+    $multiline = preg_match('/\R/', $value) === 1;
+
+    if (!$multiline) {
+        $value = trim(preg_replace('/\s+/', ' ', $value) ?? $value);
+    } else {
+        // Trailing blanks and CRLF come in from textareas; the lines
+        // themselves are left exactly as they were typed.
+        $value = trim(preg_replace('/[ \t]+(\R)/', '$1', lf($value)) ?? $value);
+    }
 
     if ($value === '') {
         return '<span class="audit-empty">empty</span>';
     }
     if (mb_strlen($value) > 120) {
-        $value = mb_substr($value, 0, 120) . '…';
+        $value = rtrim(mb_substr($value, 0, 120)) . '…';
     }
-    return he($value);
+
+    return $multiline
+        ? '<span class="audit-value audit-block">' . he($value) . '</span>'
+        : '<span class="audit-value">' . he($value) . '</span>';
 }
 
 // The other log needs administer, so an editor is offered no tab to it: a tab
@@ -399,11 +416,15 @@ Page::top('Audit', '', 'wide');
               <?php foreach ($changed as $column => [$was, $now]): ?>
                 <li>
                   <span class="audit-field"><?= he($column) ?></span>
-                  <?php if (ChangeLog::readableBy($column)): ?>
-                    <?= auditValue($was) ?> <span class="audit-arrow">&rarr;</span> <?= auditValue($now) ?>
-                  <?php else: ?>
-                    <span class="audit-empty"><?= he(ChangeLog::WITHHELD) ?></span>
-                  <?php endif; ?>
+                  <?php
+                    // No whitespace inside .audit-values: a newline before
+                    // the first value renders as a space, which indents a
+                    // bordered block away from the column it belongs to.
+                  ?>
+                  <span class="audit-values"><?php if (ChangeLog::readableBy($column)): ?><?=
+                    auditValue($was) ?> <span class="audit-arrow">&rarr;</span> <?=
+                    auditValue($now) ?><?php else: ?><span class="audit-empty"><?=
+                    he(ChangeLog::WITHHELD) ?></span><?php endif; ?></span>
                 </li>
               <?php endforeach; ?>
             </ul>
@@ -426,7 +447,7 @@ Page::top('Audit', '', 'wide');
               <?php foreach ($snapshot as $column => $value): ?>
                 <li>
                   <span class="audit-field"><?= he($column) ?></span>
-                  <?= auditValue((string) $value) ?>
+                  <span class="audit-values"><?= auditValue((string) $value) ?></span>
                 </li>
               <?php endforeach; ?>
             </ul>
