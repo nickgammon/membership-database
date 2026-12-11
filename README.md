@@ -242,6 +242,23 @@ is the command line: `php bin/make_admin.php <given> <family> <username>` with
 the username that already exists resets its password and clears the lock. See
 [INSTALL.md](INSTALL.md).
 
+Because a refused attempt does not count against you again, the account does
+not simply unlock after the quarter hour: the sixth wrong guess re-locks it at
+once. In practice that means **one guess every fifteen minutes** until a right
+one arrives, which is what makes guessing hopeless without making the wait
+unreasonable for somebody who has merely forgotten.
+
+There is a second, looser limit on the **connection** rather than the account:
+`max_failed_logins_address` wrong guesses from one address (20 by default)
+within the same `lockout_minutes`, whatever usernames they were aimed at, and
+that address is refused for a while — including for a password that is right.
+It is there for the attack the per-account limit cannot see, one likely
+password tried against every username in turn. It is set well above the
+per-account number on purpose, since a whole committee can share one office or
+mobile address; `0` turns it off. Both kinds of refusal are recorded under
+*Audit → Activity → Refused sign-ins*, with the username that was tried and
+the address it came from.
+
 ### The rest of the reference data
 
 Contact types, member categories, interests, skills and label stationery are

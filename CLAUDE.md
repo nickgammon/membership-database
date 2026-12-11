@@ -385,6 +385,63 @@ helps; composition rules are not worth imposing on a committee.
 Setting *somebody else's* password needs `Grants_Administration`, not editing — see
 **Who may do what** above for why.
 
+### Guessing at passwords
+
+Two counters, because one of them cannot see the attack that matters. Both use `lockout_minutes`,
+15 by default, and both are read through `Auth::lockoutMinutes()` so the three messages and the two
+windows cannot disagree.
+
+| | |
+|---|---|
+| `max_failed_logins`, 5 | per **account**, from `esa_member.Failed_Logins` |
+| `max_failed_logins_address`, 20 | per **address**, counted from the event log |
+
+**`lockedOut()` is checked before `password_verify()`, and a refused attempt does not increment
+the counter.** So the five failures leave the count at five, the next wrong guess a quarter of an
+hour later makes it six and re-locks immediately, and the account settles at **one guess per
+fifteen minutes** until a correct password resets it. Measuring from the last *counted* failure
+rather than the last attempt is what makes that true; measuring from the last attempt would let a
+patient attacker keep the window open for ever without ever being let in, and would also mean an
+honest member who kept clicking could never wait it out.
+
+**`addressLockedOut()` exists because the per-account counter is blind to a spray** — one likely
+password tried against every username touches a different counter each time and none of them
+reaches five. The committee's usernames are their first names, which is exactly the guessable
+shape. It is checked **before the username is looked up**, so a spray costs one indexed count.
+
+Three things about it are load-bearing:
+
+1. **It counts `esa_audit` rather than keeping a tally of its own.** The rows are written there on
+   every failure already, so a second store would be a second place for the same truth to live
+   and to drift. `schema/012_audit_ip_index.sql` is what keeps that a count rather than a scan.
+2. **It counts `login_failed` only, never the `login_ip_locked` rows it causes.** Counting those
+   would make every refusal extend the block and the address would never be let back in — the
+   same trap as measuring the account window from the last attempt.
+3. **The threshold is deliberately four times the per-account one, and `0` switches it off.** A
+   whole committee can sit behind one office or mobile-network address, and locking the room out
+   would be a worse outage than the attack. It also locks out a *correct* password from that
+   address while it holds, which is the point and is why the number must be generous.
+
+**`Auth::NO_SUCH_HASH` closes the timing oracle the vague message would otherwise leave open.**
+An unknown username used to return before any hashing, answering in about two milliseconds where
+a real one takes forty — a username oracle anybody can read with a stopwatch, and it undid the
+whole reason the message is the same for both. The unknown branch now verifies against a bcrypt
+hash of a random string nobody has. Measured, with the account counter reset between runs so the
+lockout could not short-circuit: **43.4 ms median against 42.0 ms**, where the gap had been the
+whole cost of a hash. **Its cost must match what `password_hash(PASSWORD_DEFAULT)` produces** —
+both bcrypt cost 10 — or the timings diverge again in the other direction.
+
+Two channels are left open knowingly. A **locked account answers fast**, because `lockedOut()`
+returns before the hashing; that tells an attacker the username exists, but so does the lockout
+message itself, in plain words, and making that message vague would leave a committee member
+whose password is right staring at "not recognised". And the **address-locked message names the
+reason**, for the same reason: a refusal nobody can act on generates a phone call.
+
+**Every refusal is audited with the attempted username and the address**, which is the half that
+says an attack is happening — `login_failed`, `login_locked`, `login_ip_locked`, `login_blocked`,
+`login_denied`, all in the *Refused sign-ins* family on `activity.php`. Adding another needs a
+label in `Activity`, as ever.
+
 ## The contact model
 
 Contact details are **not** columns on the member row. `esa_contact` holds one row per detail,

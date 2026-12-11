@@ -167,9 +167,10 @@ the installation yours:
 | `db.host`, `name`, `user` | From step 2. `localhost` is right on cPanel. |
 | `table_prefix` | `esa_` unless you are sharing a database. |
 | `timezone` | A PHP timezone name, e.g. `Australia/Melbourne`. Without the right one an evening edit is stamped with tomorrow's date. |
-| `debug` | **`false`** on anything reachable from the internet. `true` shows stack traces. |
+| `debug` | **`false`** on anything reachable from the internet. `true` renders the exception message, the absolute file path and the line number to whoever triggered the error, so a malformed request becomes a way to map the server and read SQL error text. The sample ships with it `false`; it was nevertheless `true` on the live site for the first four days, having been turned on to chase a fault and not turned back off. Check it after any config edit. |
 | `session_days` | How long a remembered browser stays logged in. |
 | `max_failed_logins`, `lockout_minutes` | How many wrong passwords before the account locks, and for how long. |
+| `max_failed_logins_address` | Wrong passwords from one address, whatever usernames they were aimed at, before that address is refused for the same `lockout_minutes`. 20 by default, deliberately well above the per-account figure because a committee can share one office or mobile address; `0` switches it off. |
 | `email_batch_size` | Addresses per batch on the email list page; 90 is safe. |
 | `membership_year_end` | `MM-DD`. Only used to *suggest* a period when a payment is recorded. |
 | `trust_proxy` | `true` only if the site really is behind a reverse proxy. Otherwise a visitor could forge their own address in the audit log. |
@@ -688,6 +689,7 @@ constraints so they do not clash.
 | `SQLSTATE[HY000] [1045] Access denied` | Database user, password or host. Note that the password lives in `esa_passwords.php`, not `esa.php`. |
 | `Base table or view not found` | Step 4 was not run, or `table_prefix` does not match the tables that exist. |
 | The login form rejects a password you are sure of | After `max_failed_logins` wrong attempts the account locks for `lockout_minutes`. An administrator pressing *Save login* on the member's record clears it at once; so does re-running `bin/make_admin.php` with that username. |
+| Every login from one office is refused, including right ones | `max_failed_logins_address` wrong guesses have come from that address within `lockout_minutes`. It clears itself once that many minutes have passed since the last wrong guess — nothing needs resetting. If an honest shared address keeps tripping it, raise the number in the config; *Audit → Activity → Refused sign-ins* shows what was actually tried. |
 | Logged in, but the menu has almost nothing on it | The account can log in but has none of the three powers. Put it in a group with *Look*, *Change* or *Administer* ticked. |
 | Labels print at the wrong size | The browser's print dialogue: margins must be **None** and scale **100%**. The label sheet says so in a banner that does not itself print. |
 | An amendment is stamped with tomorrow's date | `timezone` in the config. |

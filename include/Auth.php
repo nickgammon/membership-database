@@ -464,6 +464,23 @@ class Auth
     // -----------------------------------------------------------------
 
     /**
+     * A bcrypt hash of a random string nobody has, used to spend the same
+     * time on an unknown username as on a real one.
+     *
+     * Without it the vague message below is undone by the clock: an unknown
+     * username returns before password_verify() and so answers in about two
+     * milliseconds where a real one takes forty, which is a username oracle
+     * anybody can read with a stopwatch.
+     *
+     * Its cost must match what password_hash(PASSWORD_DEFAULT) produces here,
+     * or the timings diverge again in the other direction.  Both are bcrypt
+     * cost 10, which has been PHP's default since 5.5; if that ever changes,
+     * regenerate this with password_hash() on the new version.
+     */
+    private const NO_SUCH_HASH = '$2y$10$xoEYEYEeBURBypkZHMdoxu8KKG.o33Xt3InDD8Pm7jC9LTdg9DfRi';
+
+
+    /**
      * Try to log in.  On success sets the cookie and returns true; on failure
      * puts a message in $error and returns false.
      *
@@ -482,12 +499,24 @@ class Auth
             return false;
         }
 
+        // Too many recent failures from this address, whatever usernames they
+        // were aimed at.  Checked before the username is even looked up, so a
+        // spray costs one indexed count and nothing else.
+        if (self::addressLockedOut(clientIp())) {
+            self::audit('login_ip_locked', 'Too many failures from this address', null, $username);
+            $minutes = self::lockoutMinutes();
+            $error = "Too many failed attempts from this connection. "
+                   . "Please wait {$minutes} minutes and try again.";
+            return false;
+        }
+
         $member = Database::fetchOne(
             'SELECT * FROM `' . MEMBER_TABLE . '` WHERE `Username` = ?',
             [$username]
         );
 
         if (!$member || $member['Password_Hash'] === null || $member['Password_Hash'] === '') {
+            password_verify($password, self::NO_SUCH_HASH);   // see NO_SUCH_HASH
             self::audit('login_failed', 'No such login', null, $username);
             $error = $vague;
             return false;
@@ -499,7 +528,7 @@ class Auth
         // so guessing cannot be sped up by trying.
         if (self::lockedOut($member)) {
             self::audit('login_locked', 'Locked out after repeated failures', $memberId, $username);
-            $minutes = (int) config('lockout_minutes', 15);
+            $minutes = self::lockoutMinutes();
             $error = "Too many failed attempts. Please wait {$minutes} minutes and try again.";
             return false;
         }
@@ -784,6 +813,12 @@ class Auth
     }
 
 
+    private static function lockoutMinutes(): int
+    {
+        return max(1, (int) config('lockout_minutes', 15));
+    }
+
+
     private static function lockedOut(array $member): bool
     {
         $max = (int) config('max_failed_logins', 5);
@@ -791,7 +826,43 @@ class Auth
             return false;
         }
         $last = $member['Date_Last_Failed_Login'] ? strtotime($member['Date_Last_Failed_Login']) : 0;
-        return (time() - $last) < ((int) config('lockout_minutes', 15) * 60);
+        return (time() - $last) < (self::lockoutMinutes() * 60);
+    }
+
+
+    /**
+     * Whether this address has guessed wrong too often lately.
+     *
+     * The per-account counter cannot see a spray — one likely password tried
+     * against every username — because each attempt lands on a different
+     * member's counter and none of them reaches five.  This one is keyed on
+     * the address instead, and is deliberately far looser: a committee behind
+     * one office or mobile-network address must be able to fumble several
+     * passwords between them without shutting the room out.
+     *
+     * It counts the event log rather than keeping a tally of its own.  The
+     * rows are written there on every failure already, so a second store
+     * would be a second place for the same truth to live and to drift.
+     *
+     * Only `login_failed` is counted, never the `login_ip_locked` rows this
+     * produces.  Counting those would make every refusal extend the block and
+     * the address would never be let back in — the same reason lockedOut()
+     * measures from the last counted failure rather than the last attempt.
+     */
+    private static function addressLockedOut(?string $ip): bool
+    {
+        $max = (int) config('max_failed_logins_address', 20);
+        if ($max <= 0 || $ip === null || $ip === '' || $ip === 'cli') {
+            return false;
+        }
+
+        $since = date('Y-m-d H:i:s', time() - self::lockoutMinutes() * 60);
+        $recent = (int) Database::fetchColumn(
+            'SELECT COUNT(*) FROM `' . AUDIT_TABLE . '`
+              WHERE `Remote_IP` = ? AND `Event` = ? AND `Audit_Date` >= ?',
+            [$ip, 'login_failed', $since]
+        );
+        return $recent >= $max;
     }
 
 

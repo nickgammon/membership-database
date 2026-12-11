@@ -57,6 +57,15 @@ return [
     'max_failed_logins' => 5,    // then lock the account for...
     'lockout_minutes'   => 15,
 
+    // Wrong guesses from one address, whatever usernames they were aimed at,
+    // before that address is refused for the same lockout_minutes.  It catches
+    // the spray the per-account counter cannot see: one likely password tried
+    // against every username touches a different counter each time.  Keep it
+    // well above max_failed_logins -- a whole committee can share one office
+    // or mobile-network address, and locking the room out would be worse than
+    // the attack.  0 switches it off.
+    'max_failed_logins_address' => 20,
+
     'page_size' => 50,           // members per page in the list
 
     // ---- Backups -------------------------------------------------------
