@@ -92,6 +92,7 @@ php bin/stamp_version.php --hook   # ...and re-stamp after every commit
 bin/pull_backup.sh             # mirror the host's dumps here over FTPS
 bin/deploy.sh                  # what would be deployed; --go sends it
                                #   (both read hosts and paths from local.conf)
+php bin/trim_activity.php      # event-log entries older than the register; --go removes them
 php bin/map_interests.php      # propose how the Access interests map; writes a review CSV
 php bin/import_access.php --wipe --admin=<username>   # load the Access register
 ```
@@ -700,6 +701,30 @@ filter value matches nothing, never everything**: dropping it is how a stale
 link turns "show me the refused sign-ins" into every entry there is, which is
 the silently-widened selection warned about under **Choosing who**, and worse
 here because the wrong number is evidence.
+
+**An id outlives the member, and an import can hand it to somebody else.**
+There is no foreign key from `esa_audit` to the member table, deliberately: what
+a member did before they were deleted is exactly what gets looked up later, so
+the entry stays and `whoActed()` says "member 129, no longer in the register"
+rather than naming nobody. But `import_access.php --wipe` preserves the member
+numbers Access gave, so after a load some of those ids resolve again — to
+different people. The live log held 38 such entries, among them a lock-out
+sequence and a password change reading as two named members who had nothing to
+do with either: the false attribution forbidden for `Modified_By`, arriving by
+another road.
+
+`bin/trim_activity.php` is the answer, and it follows `ChangeLog::suspend()`'s
+three rules for the same reasons: **refused outside `PHP_SAPI === 'cli'`** — a
+web route that could erase the record of what people did would be the first
+thing worth a stolen administrator's login, so **do not add a page that does
+this**; it **writes one entry of its own**, after the delete, so the log
+explains its own earliest date; and it **reports before it removes anything**,
+because the cutoff is a judgement. Its default cutoff is derived — the oldest
+member record's `Creation_Date`, which is when the register was loaded — so it
+cannot be run with a stale date in the command, and a cutoff in the future is
+refused outright. Nothing can tell a correctly-kept id from a reused one, the
+import having reset the dates that would say, which is why the affected members
+are listed rather than counted.
 
 `audit.php` needs **editing**, not administration: "who changed this address"
 is an editing question and the people who need the answer are the ones

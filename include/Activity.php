@@ -72,6 +72,7 @@ class Activity
         'register_imported'      => 'register imported',
         'change_log_suspended'   => 'change history suspended',
         'change_history_cleared' => 'change history cleared',
+        'activity_log_trimmed'   => 'event log trimmed',
 
         'theme_set'              => 'appearance set',
     ];
@@ -107,8 +108,9 @@ class Activity
                        'interest_changed', 'interest_deleted', 'skill_added',
                        'skill_changed', 'skill_deleted', 'label_added',
                        'label_changed', 'label_deleted', 'label_default']],
-        'history' => ['The change history itself',
-                      ['change_log_suspended', 'change_history_cleared']],
+        'history' => ['The logs themselves',
+                      ['change_log_suspended', 'change_history_cleared',
+                       'activity_log_trimmed']],
     ];
 
     /**

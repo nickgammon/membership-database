@@ -130,7 +130,8 @@ $rows = Database::fetchAll(
     'SELECT a.*,
             TRIM(CONCAT(COALESCE(m.`Given_Name`, \'\'), \' \',
                         COALESCE(m.`Family_Name`, \'\'))) AS `Who_Name`,
-            m.`Organisation` AS `Who_Org`
+            m.`Organisation` AS `Who_Org`,
+            (m.`Member_ID` IS NOT NULL) AS `Who_Remains`
        FROM `' . AUDIT_TABLE . '` a
        LEFT JOIN `' . MEMBER_TABLE . '` m ON m.`Member_ID` = a.`Member_ID`
       WHERE ' . $sql . '
@@ -145,7 +146,8 @@ $whoAppears = Database::fetchAll(
     'SELECT DISTINCT a.`Member_ID`,
             TRIM(CONCAT(COALESCE(m.`Given_Name`, \'\'), \' \',
                         COALESCE(m.`Family_Name`, \'\'))) AS `Name`,
-            m.`Username`
+            m.`Username`,
+            (m.`Member_ID` IS NOT NULL) AS `Remains`
        FROM `' . AUDIT_TABLE . '` a
        LEFT JOIN `' . MEMBER_TABLE . '` m ON m.`Member_ID` = a.`Member_ID`
       WHERE a.`Member_ID` IS NOT NULL
@@ -184,6 +186,15 @@ function activityUrl(array $changes = []): string
  * "no such login" it is null, because no such person exists.  That is why the
  * attempted username matters here and is shown in quotes: it is the only
  * record of what somebody typed.
+ *
+ * An id with nobody behind it is said so rather than called nobody.  The log
+ * outlives the register -- deliberately, since a deleted member's actions are
+ * exactly what somebody later wants to look up -- so a member who has since
+ * gone leaves an id and no name.  Reading that as "nobody signed in" would
+ * be wrong twice over: somebody did, and the id is the one clue left as to
+ * who.  Worth knowing that the clue can mislead after an import, because
+ * `import_access.php` preserves the ids Access gave and may hand this one to
+ * a different person; `bin/trim_activity.php` is for exactly that.
  */
 function whoActed(array $row): string
 {
@@ -193,6 +204,10 @@ function whoActed(array $row): string
     }
     if (($row['Username'] ?? '') !== '') {
         return '“' . $row['Username'] . '”';
+    }
+    if ($row['Member_ID'] !== null) {
+        return 'member ' . (int) $row['Member_ID']
+             . ($row['Who_Remains'] ? ', no name recorded' : ', no longer in the register');
     }
     return (string) $row['Remote_IP'] === 'cli' ? 'command line' : 'nobody signed in';
 }
@@ -230,7 +245,9 @@ Page::top('Activity', '', 'wide');
             <?= he(trim((string) $u['Name'])
                    ?: ((string) ($u['Username'] ?? '') !== ''
                         ? (string) $u['Username']
-                        : 'member ' . (int) $u['Member_ID'])) ?>
+                        : 'member ' . (int) $u['Member_ID']
+                          . ($u['Remains'] ? ', no name recorded'
+                                           : ', no longer in the register'))) ?>
           </option>
         <?php endforeach; ?>
         <?php if ($hasCli): ?>

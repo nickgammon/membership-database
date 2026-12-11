@@ -501,6 +501,20 @@ Three things worth knowing:
   The one gap it cannot cover is the same as the change history's: a write made
   directly in the database.
 
+Where an entry names a member who is no longer in the register, it says so and
+gives the id: the log outlives the record on purpose, since what a member did
+before they were deleted is exactly what somebody later wants to look up.
+
+**An import is the one thing that can make that id mislead, and
+`bin/trim_activity.php` is the answer to it.** `import_access.php --wipe`
+keeps the member numbers Access gave, so entries about the register it replaced
+do not merely lose their names — some are handed new ones, and the page then
+shows a lock-out or a password change against a real member who had nothing to
+do with it. The script removes entries from before the register was loaded,
+reports what it is about to do, and records one entry of its own so the log
+explains its own earliest date. It runs from the command line only; see **The
+change history** in CLAUDE.md for why nothing on the web may do this.
+
 This is also where the change history's own gaps are explained. Suspending the
 row-by-row history writes a `change history suspended` entry here — that is the
 safeguard that makes suspending it acceptable, and it only works because
@@ -661,6 +675,8 @@ bin/                 command-line tools: install_schema, make_admin, demo_data,
                      pull_backup.sh (mirrors those dumps to another machine),
                      deploy.sh (sends the committed tree to the host over SSH),
                      stamp_version (what the footer's version line reads),
+                     trim_activity (drops event-log entries from before an
+                     import replaced the register),
                      map_interests (migration: proposes how the old Access
                      interests map onto a short list plus a note),
                      import_access (migration: loads the Access register,
