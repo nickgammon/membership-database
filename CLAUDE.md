@@ -73,7 +73,7 @@ grep -icE "php (warning|notice|fatal)" /var/log/apache2/error.log
 ```
 
 **Editing `esa.css` means bumping the `?v=` on the `<link>` in `Page::top()`.** It is a plain
-query-string cache-buster, currently `v=25`. Forget it and the change is invisible to anybody
+query-string cache-buster, currently `v=28`. Forget it and the change is invisible to anybody
 whose browser already has the file, including the person who asked for it, which looks exactly
 like the edit not working.
 
@@ -634,10 +634,12 @@ upload that did not land is visible.
 wrong makes every report quoting it misleading, so when neither source can
 answer, the line is omitted entirely.
 
-`git log` is not one of the sources, and cannot be: the live host has no shell
-and `exec()` is normally disabled on shared hosting. Both sources are plain
-file reads, and there are two because the two ways this is deployed each leave
-exactly one behind:
+`git log` is not one of the sources, and cannot be. The host does have a shell
+now — see **Deployment target** — but the footer is drawn by a *web request*,
+where `exec()` is still assumed unavailable, and a page that shelled out would
+in any case be guessing at a `git` the jail need not show. Both sources are
+plain file reads, and there are two because the two ways this is deployed each
+leave exactly one behind:
 
 - **`.git`, read as files** — `HEAD`, then the loose ref, then `packed-refs`
   for a tree that has been through `git gc`. Present on this machine and on a
@@ -1138,7 +1140,7 @@ detail under *What the society's host turned out to have* in INSTALL.md:
 
 | | |
 |---|---|
-| SSH | **port <port>**, key-only (`publickey`; no password authentication offered) |
+| SSH | **a non-standard port**, key-only (`publickey`; no password authentication offered) |
 | Shell | cPanel **jailshell**, not bash — see below |
 | PHP (CLI) | 8.1.35, with `pdo_mysql`, `mbstring`, `openssl`, `curl`, `gd`, `zlib`, `json` |
 | Transfer | `tar` 1.30, `scp`, `sftp` — **no `rsync`** |
@@ -1146,7 +1148,7 @@ detail under *What the society's host turned out to have* in INSTALL.md:
 | cPanel | 2083; FTP on 21 with TLS; cron; no Terminal tile |
 
 The earlier note in this file that there was **no SSH** was true when written — 22 and nine common
-alternates were all silent, and the host opened <port> later on request. The firewall DROPs rather
+alternates were all silent, and the host opened one later on request. The firewall DROPs rather
 than refusing, so a closed port and a filtered one are indistinguishable from outside: scanning
 cannot answer "is it enabled", only the host can.
 

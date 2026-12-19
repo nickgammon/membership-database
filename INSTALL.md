@@ -360,13 +360,16 @@ preference:
 
 ### What the society's host turned out to have
 
-Measured on 10 December 2026 from inside the society's the hosting company account
-(`web01.example-host.net`, 198.51.100.10), after they enabled SSH on request:
+Measured on 10 December 2026 from inside the society's cPanel account, after
+they enabled SSH on request. The host's own machine name is written here as
+`web01.example-host.net` and its SSH port as `<port>`: the real ones are an
+installation's business and not this document's, and they are in `local.conf`
+and `~/.ssh/config` on the machine that deploys.
 
 | | |
 |---|---|
 | cPanel | port 2083, works |
-| SSH | **port <port>**, key-only. The server offers `publickey,gssapi-keyex,gssapi-with-mic` and no password method, so a key must be authorised before anything works. |
+| SSH | **a non-standard port**, key-only. The server offers `publickey,gssapi-keyex,gssapi-with-mic` and no password method, so a key must be authorised before anything works. |
 | Shell | cPanel **jailshell**, not bash. `echo $SHELL` claims `/bin/bash` and is wrong: `ps` says `jailshell` and the passwd entry is `/usr/local/cpanel/bin/jailshell`. 496 binaries are visible and `/home` lists only this account. |
 | PHP (CLI) | 8.1.35, with `pdo_mysql`, `mbstring`, `openssl`, `curl`, `gd`, `zlib`, `json`. `intl` is there too; nothing relies on it. |
 | Transfer | `tar` 1.30, `scp`, `sftp`. **No `rsync`** in the jail, which rules out rsync deployment — it needs the binary at both ends. |

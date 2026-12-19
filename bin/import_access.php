@@ -159,9 +159,10 @@ function tidy(?string $s): string
  * "Centre for Regional Studies", "H and M Narracan".
  *
  * `van`, `de`, `di`, `da` and `von` are deliberately absent. They belong to
- * the same class of word, but their casing is the bearer's own choice --
- * Marinus Van Haaren writes his that way -- and there is nothing in a shouted
- * register that says which. Left as typed.
+ * the same class of word, but their casing is the bearer's own choice -- some
+ * write `Van`, some `van`, and each is right for the person who signs it -- and
+ * there is nothing in a shouted register that says which. The society's own
+ * register holds bearers of both conventions. Left as typed.
  */
 const PARTICLES = ['OF', 'THE', 'AND', 'FOR', 'IN', 'ON', 'AT', 'TO', 'A', 'AN'];
 
