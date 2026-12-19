@@ -162,6 +162,7 @@ readable is ever stored. Expect some to fall under whatever length
 same thing, which is the right way round. A login on a member who has left
 cannot be used at all — `Auth::eligibleMember()` wants a null `Date_Left`,
 re-checked every request — so the importer says so rather than quietly
+clearing the register to suit a login.
 
 `map_interests.php` is migration tooling, not part of the running application:
 it reads the exported Access `MemberInterests` table and writes a file for a
