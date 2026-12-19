@@ -5,8 +5,8 @@ Guidance for Claude Code (claude.ai/code) when working in this repository.
 ## What this is
 
 A membership register for a small society — built for one in particular, but with nothing
-society-specific in the code. No framework, no Composer, no npm: plain PHP 8 with
-PDO/MySQL, one stylesheet, and almost no JavaScript — two `confirm()` prompts, a clipboard button,
+society-specific in the code. No framework, no Composer, no npm: plain PHP 8 with PDO/MySQL,
+one stylesheet, and almost no JavaScript — two `confirm()` prompts, a clipboard button,
 and the Ctrl+Enter binding described under **Keyboard** below. Nothing on any page needs script to
 work.
 

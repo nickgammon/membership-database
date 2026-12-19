@@ -1,9 +1,8 @@
 # Membership database
 
-A small PHP/MySQL membership register for a society, built for one in
-particular but with nothing society-specific in the
-code — the name, the database and the behaviour all come from a configuration
-file outside the web root.
+A small PHP/MySQL membership register for a society, built for one in particular
+but with nothing society-specific in the code — the name, the database and the
+behaviour all come from a configuration file outside the web root.
 
 No framework, no Composer, no npm. Plain PHP 8 with PDO/MySQL, one stylesheet,
 and almost no JavaScript — two `confirm()` prompts, a Copy button on the email
