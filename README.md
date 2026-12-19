@@ -1,7 +1,7 @@
 # Membership database
 
-A small PHP/MySQL membership register for a society, built for the
-**Example Historical Society** but with nothing society-specific in the
+A small PHP/MySQL membership register for a society, built for one in
+particular but with nothing society-specific in the
 code — the name, the database and the behaviour all come from a configuration
 file outside the web root.
 
@@ -887,7 +887,7 @@ BSD 3-Clause — see [LICENSE](LICENSE). Use it, change it, run it for another
 society; keep the copyright notice and do not imply the author endorses what
 you did with it.
 
-Nothing in the code is specific to the Example Historical Society: the
+Nothing in the code is specific to the society it was built for: the
 name, the email addresses, the membership year and the database all come from
 the configuration file, so another society's installation differs from this
 one by one file.

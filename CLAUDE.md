@@ -4,8 +4,8 @@ Guidance for Claude Code (claude.ai/code) when working in this repository.
 
 ## What this is
 
-A membership register for a small society — built for the **Example Historical Society**, but
-with nothing society-specific in the code. No framework, no Composer, no npm: plain PHP 8 with
+A membership register for a small society — built for one in particular, but with nothing
+society-specific in the code. No framework, no Composer, no npm: plain PHP 8 with
 PDO/MySQL, one stylesheet, and almost no JavaScript — two `confirm()` prompts, a clipboard button,
 and the Ctrl+Enter binding described under **Keyboard** below. Nothing on any page needs script to
 work.
@@ -537,8 +537,8 @@ for everybody.
 
 **The order is `MemberQuery::nameOrder()`, and never `Family_Name, Given_Name`.** An
 institutional member has no personal name at all — theirs lives in `Organisation` — so those
-two columns tie across every organisation and leave them in primary-key order: the Royal
-Historical Society of Victoria came out ahead of the Beaumaris Philatelic Society, and the member list,
+two columns tie across every organisation and leave them in primary-key order: the Narracan
+Historical Society of Gippsland came out ahead of the Beaumaris Philatelic Society, and the list,
 the label sheet and the email list all did it. Sorting on the name actually displayed files
 each organisation under its own letter, among the surnames, which is where somebody looking
 for it will go. One definition, used by all three, for the same reason `where()` is one
@@ -1128,7 +1128,7 @@ server may be either. Stick to constructs both accept. In particular:
 
 ## Deployment target
 
-To be deployed into the society's **existing the hosting company cPanel account** as a subdomain with its
+To be deployed into the society's **existing shared cPanel account** as a subdomain with its
 own MySQL database, alongside their WordPress site. The deciding reason is email: mail then
 originates from the IP their SPF record already authorises, so password resets deliver with no
 SPF/DKIM work. The accepted cost is that a WordPress compromise reaches the same filesystem,
@@ -1137,7 +1137,7 @@ limited by a separate MySQL user, config above the document root, and not sharin
 The HHS `copy_hhs_stuff_TO_hhs.sh` script does not apply to a different host and account.
 
 **What that account actually has**, measured on 10 December 2026 from inside it, and in more
-detail under *What the society's host turned out to have* in INSTALL.md:
+detail under *What the host turned out to have* in INSTALL.md:
 
 | | |
 |---|---|

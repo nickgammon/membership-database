@@ -155,7 +155,7 @@ function tidy(?string $s): string
 }
 
 /**
- * Small words that take no capital inside a name: "Society of Victoria",
+ * Small words that take no capital inside a name: "Society of Gippsland",
  * "Centre for Regional Studies", "H and M Narracan".
  *
  * `van`, `de`, `di`, `da` and `von` are deliberately absent. They belong to

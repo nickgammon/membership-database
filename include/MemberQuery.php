@@ -303,7 +303,7 @@ class MemberQuery
      * name lives in `Organisation` -- so all fourteen of them tied on an
      * empty family name and came out in whatever order the engine felt like,
      * which was primary-key order: the Narracan Historical Society of Gippsland
-     * ahead of the Beaumaris Philatelic Society.  Sorting on the name that is displayed
+     * ahead of the Beaumaris Philatelic Society.  Sorting on the displayed name
      * puts each organisation under its own letter, among the surnames, which
      * is where somebody looking for it will go.
      *

@@ -94,7 +94,7 @@ WordPress `.htaccess` included — so this directory cannot rely on the
 neighbours for it. And it must not: the login form posts a password, and
 `Auth::secure()` sets the cookie's Secure flag per request, so a session begun
 over plain HTTP gets a cookie without it and the token then travels in clear
-text every time. the society's own site showed exactly this, WordPress doing its
+text every time. The site this was built alongside showed exactly this, WordPress doing its
 HTTP→HTTPS redirect in PHP so that the home page redirected and
 `/members/login.php` answered happily on port 80.
 
@@ -105,7 +105,7 @@ it needs no Save, and it catches anything outside this directory — but it is
 belt and braces, not the mechanism.
 
 **SFTP is SSH**, so a host that does not give you SSH does not give you SFTP
-either. Where that is the case — the society's is one; see **What the society's host turned
+either. Where that is the case — this host is one; see **What the host turned
 out to have** — the ways in are explicit FTPS on port 21, cPanel's File
 Manager (upload one zip and extract it, which is also much faster than a few
 hundred separate file transfers), or Git Version Control if the plan has it.
@@ -129,8 +129,8 @@ GRANT ALL ON esa.* TO 'esa_app'@'localhost';
 ```
 
 Use a **separate database and a separate user** from anything else on the
-hosting account. If this runs alongside a WordPress site, as it does for the
-Beaumaris Philatelic Society, that separation is most of what stops a WordPress
+hosting account. If this runs alongside a WordPress site, which is a
+common arrangement on shared hosting, that separation is most of what stops a WordPress
 compromise reaching the membership register.
 
 The register may share one database with another society if the hosting plan
@@ -315,8 +315,8 @@ Steps 4 and 5 are the only ones that need a command line. In order of
 preference:
 
 1. **cPanel's Terminal**, if the plan includes it. It is a real shell in the
-   browser and both scripts run there unchanged. the society's plan does **not** have
-   it, and SSH is not reachable either (see **What the society's host turned out to
+   browser and both scripts run there unchanged. This plan does **not** have
+   it, and SSH is not reachable either (see **What the host turned out to
    have** below), so for that installation start at 2.
 2. **A cron job, used once.** A cron job *is* a command line, and cPanel's
    Cron Jobs page has a field for the address to send each run's output to —
@@ -342,7 +342,7 @@ preference:
    page controls — and run the two scripts from there. They only write to the
    database, so it does not matter which machine they run on. This is the only
    no-shell route that creates the first administrator without hand-written
-   SQL, so it is the one to try for ESA.
+   SQL, so it is the one to try first.
 4. **By hand in phpMyAdmin**, which is tedious but always possible:
    - Run the contents of each `schema/*.sql` file in order, with every
      `{PREFIX}` replaced by your table prefix. Watch for the files that are
@@ -358,7 +358,7 @@ preference:
    writes made through the application. That is worth knowing before you do it
    to a register that is already in use.
 
-### What the society's host turned out to have
+### What the host turned out to have
 
 Measured on 10 December 2026 from inside the society's cPanel account, after
 they enabled SSH on request. The host's own machine name is written here as
@@ -630,7 +630,7 @@ only and make them longer instead.
 
 **`--host=` is the name on the FTP server's certificate, which is usually not
 your domain.** Shared hosting presents the machine's own certificate for FTPS,
-so the society's connects to `web01.example-host.net` while the website is
+so this one connects to `web01.example-host.net` while the website is
 `examplesociety.org.au` — which is not in that certificate's SAN list, and
 therefore can never verify. Ask the server which name it answers to:
 

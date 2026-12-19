@@ -25,7 +25,7 @@ return [
     // ---- Identity of the society this instance serves -------------------
     'society' => [
         'name'       => 'Example Historical Society',
-        'short_name' => 'ESA',
+        'short_name' => 'EHS',
         'email'      => 'membership@examplesociety.org.au',
         'web_site'   => 'https://examplesociety.org.au/',
         'webmaster'  => 'webmaster@example.com',   // where error reports go
